@@ -373,4 +373,19 @@ select t_ok((select status from reservations where id = 'b2000000-0000-0000-0000
 select t_ok((select count(*) from reservation_cancel_logs) = :cancel_before, '서명 변경은 취소 내역에 안 남음');
 select t_ok((select signature_url from reservations where id = 'b2000000-0000-0000-0000-000000000002') = '00000000-0000-0000-0000-00000000000a/b2-own.png', '고객 서명은 그대로');
 
+\echo '== 12. 실시간 대상 등록(2026-12-07) — 추가 등록만, 다시 실행 안전, 데이터·권한 그대로'
+reset role;
+select count(*) as res_before12 from reservations \gset
+select count(*) as prod_before12 from products \gset
+drop publication if exists supabase_realtime;
+create publication supabase_realtime;
+\i supabase/apply-2026-12-07-realtime-publication.sql
+\i supabase/apply-2026-12-07-realtime-publication.sql
+select t_ok((select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+  and tablename in ('reservations', 'products', 'payment_collections', 'customers')) = 4, '예약·이용권·잔금·회원 4개 표가 실시간 대상(두 번 실행해도 한 번만)');
+select t_ok((select count(*) from pg_publication_tables where pubname = 'supabase_realtime') = 4, '다른 표(기록·서명 기록 등)는 등록 안 함');
+select t_ok((select count(*) from reservations) = :res_before12 and (select count(*) from products) = :prod_before12, '데이터 줄 수 그대로');
+select t_ok((select bool_and(relrowsecurity) from pg_class where relname in ('reservations', 'products', 'payment_collections', 'customers') and relnamespace = 'public'::regnamespace), '권한(RLS) 그대로 켜져 있음');
+drop publication supabase_realtime;
+
 \echo '== 모든 DB 시험 통과'
