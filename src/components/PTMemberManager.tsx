@@ -21,6 +21,7 @@ import SignatureGallery from "./SignatureGallery";
 import SignatureSheet from "./SignatureSheet";
 import PtUnitPrice from "./PtUnitPrice";
 import { CustomerCancelLogs, CancelLogsSheet } from "./CancelLogs";
+import { syncWindow, mergeReservationsInWindow, sameData, syncTimeLabel } from "@/lib/dataSync";
 import MobileSheetBehavior from "./MobileSheetBehavior";
 import type { ReservationCancelLog } from "@/lib/cancelLogs";
 import { firstDelegationDay, latestStatusLogs, type ReservationStatusLog } from "@/lib/delegateSettlement";
@@ -453,10 +454,13 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 요청이 옛 상태(예: 아직 "예약됨")를 보고 한 번 더 실행돼 세션이 두 번 차감/복구되거나 예약이
   // 두 건 생길 수 있다. 같은 키의 작업이 처리 중이면 두 번째 실행은 조용히 무시한다.
   const inFlightRef = useRef<Set<string>>(new Set());
+  const localWriteSeqRef = useRef(0); // 이 기기에서 저장할 때마다 늘어남 — 그 사이 받은 옛 데이터로 덮지 않게
+  const lastFullSyncRef = useRef(0); // 마지막으로 전부 다시 불러온 시각(처음 불러오기 끝날 때도 기록)
   const runExclusive = async (key: string, fn: () => Promise<void>): Promise<void> => {
     if (inFlightRef.current.has(key)) return;
     inFlightRef.current.add(key);
-    try { await fn(); } finally { inFlightRef.current.delete(key); }
+    localWriteSeqRef.current++;
+    try { await fn(); } finally { inFlightRef.current.delete(key); localWriteSeqRef.current++; }
   };
 
   // ---- 잔여 횟수 기준 반복예약 ----
@@ -548,6 +552,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
           setLoadError(true);
           reportError("대리 화면 · 처음 불러오기", e instanceof Error ? e.message : "데이터를 불러오지 못했어요");
         }
+        lastFullSyncRef.current = Date.now();
         setLoaded(true);
         return;
       }
@@ -578,9 +583,129 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         setLoadError(true);
         reportError("관리자 화면 · 처음 불러오기", e instanceof Error ? e.message : "데이터를 불러오지 못했어요");
       }
+      lastFullSyncRef.current = Date.now();
       setLoaded(true);
     })();
   }, []);
+
+  // ---- 다른 기기에서 바꾼 내용 반영(F5 없이) ----
+  // 겹쳐서 쓰는 4가지: ① Supabase 실시간 "바뀜" 신호(관리자 화면) ② 창으로 돌아올 때·탭을 옮길 때 다시 불러오기
+  // ③ 화면이 보이는 동안 45초마다 가볍게(보는 달 앞뒤 1개월 예약 + 이용권 + 잔금) ④ 맨 위 "새로고침" 버튼.
+  // 받은 데이터가 지금과 같으면 화면을 다시 그리지 않고, 실패해도 기존 화면은 그대로 둔다(작은 "재시도" 표시만).
+  // 입력·서명 중인 창이 열려 있으면 자동 갱신은 미뤘다가 나중에 한다. 저장·차감·잔여·매출 계산 로직은 바꾸지 않는다.
+  const [syncState, setSyncState] = useState<{ at: Date | null; error: boolean; busy: boolean }>({ at: null, error: false, busy: false });
+  const viewedMonthRef = useRef<string | null>(null); // 휴대폰 달력에서 보고 있는 달(YYYY-MM)
+  const weekStartRef = useRef(weekStart);
+  useEffect(() => { weekStartRef.current = weekStart; }, [weekStart]);
+  const syncingRef = useRef(false);
+  const pendingSyncRef = useRef<"light" | "full" | null>(null);
+  const replaceIfChanged = <T,>(setter: (fn: (prev: T) => T) => void, next: T) => setter((prev) => (sameData(prev, next) ? prev : next));
+  const userIsEditing = () => {
+    if (typeof document === "undefined") return false;
+    if (inFlightRef.current.size > 0) return true; // 이 기기에서 저장 중
+    if (document.querySelector('.ptm-overlay .ptm-sheet[data-dirty], .ptm-overlay .ptm-sheet[data-lock="1"], .ptm-overlay canvas')) return true; // 입력·서명 중인 창
+    const a = document.activeElement as HTMLElement | null;
+    return !!a && !!a.closest?.(".ptm-overlay") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  };
+  const runSync = async (kind: "light" | "full", manual = false) => {
+    if (!loaded) return;
+    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    if (syncingRef.current || (!manual && (hidden || userIsEditing()))) {
+      pendingSyncRef.current = pendingSyncRef.current === "full" || kind === "full" ? "full" : "light";
+      return;
+    }
+    syncingRef.current = true;
+    if (kind === "full") lastFullSyncRef.current = Date.now();
+    setSyncState((st) => ({ ...st, busy: true }));
+    const seq = localWriteSeqRef.current;
+    try {
+      if (isDelegate) {
+        const st = await loadDelegateState();
+        if (seq === localWriteSeqRef.current && inFlightRef.current.size === 0) {
+          replaceIfChanged(setCustomers, st.customers);
+          replaceIfChanged(setProducts, st.products);
+          replaceIfChanged(setReservations, st.reservations);
+          setDelegateNewIds((prev) => (sameData([...prev].sort(), [...st.newCustomerIds].sort()) ? prev : new Set(st.newCustomerIds)));
+          replaceIfChanged(setDelegateInfo, st.info);
+        } else pendingSyncRef.current = "light";
+      } else if (kind === "full") {
+        const [cs, ps, rs, cat, fs, ts, cols, series] = await Promise.all([
+          db.listCustomers(), db.listProducts(), db.listReservations(), db.listCatalog(),
+          db.listRenewalForecasts(), db.listPassTransfers(), db.listPaymentCollections(), db.listReservationSeries().catch(() => null),
+        ]);
+        if (seq === localWriteSeqRef.current && inFlightRef.current.size === 0) {
+          replaceIfChanged(setCustomers, cs.filter((c) => !c.archivedAt));
+          replaceIfChanged(setArchivedCustomers, cs.filter((c) => !!c.archivedAt));
+          replaceIfChanged(setProducts, ps.filter((p) => !p.archivedAt));
+          replaceIfChanged(setArchivedProducts, ps.filter((p) => !!p.archivedAt));
+          replaceIfChanged(setReservations, rs);
+          replaceIfChanged(setCatalog, cat);
+          replaceIfChanged(setRenewalForecasts, fs);
+          replaceIfChanged(setPassTransfers, ts);
+          replaceIfChanged(setCollections, cols);
+          if (series) replaceIfChanged(setSeriesRules, series);
+        } else pendingSyncRef.current = "full";
+      } else {
+        const ws = weekStartRef.current;
+        const win = syncWindow(today(), [ws, addDays(ws, 6), viewedMonthRef.current ? `${viewedMonthRef.current}-01` : null]);
+        const [rs, ps, cols] = await Promise.all([db.listReservationsInRange(win.from, win.to), db.listProducts(), db.listPaymentCollections()]);
+        if (seq === localWriteSeqRef.current && inFlightRef.current.size === 0) {
+          setReservations((prev) => { const next = mergeReservationsInWindow(prev, rs, win.from, win.to); return sameData(prev, next) ? prev : next; });
+          replaceIfChanged(setProducts, ps.filter((p) => !p.archivedAt));
+          replaceIfChanged(setArchivedProducts, ps.filter((p) => !!p.archivedAt));
+          replaceIfChanged(setCollections, cols);
+        } else pendingSyncRef.current = pendingSyncRef.current === "full" ? "full" : "light";
+      }
+      setSyncState({ at: new Date(), error: false, busy: false });
+    } catch {
+      setSyncState((st) => ({ ...st, error: true, busy: false })); // 기존 화면은 그대로, 다음 차례에 다시 시도
+      pendingSyncRef.current = pendingSyncRef.current === "full" || kind === "full" ? "full" : "light";
+    } finally {
+      syncingRef.current = false;
+    }
+  };
+  const runSyncRef = useRef(runSync);
+  useEffect(() => { runSyncRef.current = runSync; });
+  useEffect(() => {
+    if (!loaded) return;
+    const sync = (kind: "light" | "full") => runSyncRef.current(kind);
+    // ② 창으로 돌아오면(다른 창·앱에 갔다 옴) 다시 불러오기 — 30초 안에 이미 다 불렀으면 가볍게만
+    const onBack = () => {
+      if (document.visibilityState !== "visible") return;
+      sync(Date.now() - lastFullSyncRef.current > 30000 ? "full" : "light");
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    window.addEventListener("online", onBack);
+    // ③ 화면이 보이는 동안 45초마다 가볍게, 미뤄 둔 갱신은 5초마다 다시 시도
+    const tick = window.setInterval(() => { if (document.visibilityState === "visible") sync("light"); }, 45000);
+    const retry = window.setInterval(() => {
+      const p = pendingSyncRef.current;
+      if (p && document.visibilityState === "visible") { pendingSyncRef.current = null; sync(p); }
+    }, 5000);
+    // ① 실시간 신호(관리자 화면만) — 여러 개가 몰려 와도 1.5초 모아서 한 번
+    let debounce: number | undefined;
+    let wantFull = false;
+    const unsubscribe = isDelegate ? () => {} : db.subscribeDataChanges((table) => {
+      if (table === "customers") wantFull = true;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => { sync(wantFull ? "full" : "light"); wantFull = false; }, 1500);
+    });
+    return () => {
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+      window.removeEventListener("online", onBack);
+      window.clearInterval(tick);
+      window.clearInterval(retry);
+      window.clearTimeout(debounce);
+      unsubscribe();
+    };
+  }, [loaded, isDelegate]);
+  // ② 탭(스케줄·고객관리·이용권·회계·매출 계획·통계 등)을 옮길 때 그 화면용 데이터 다시 불러오기(15초 안에 이미 다 불렀으면 생략)
+  useEffect(() => {
+    if (!loaded) return;
+    if (Date.now() - lastFullSyncRef.current > 15000) runSyncRef.current("full");
+  }, [view, loaded]);
 
   // ---- Catalog ----
   const openNewCatalog = () => { setCatalogForm(emptyCatalogItem); setEditingCatalogId(null); setShowCatalogForm(true); };
@@ -2666,7 +2791,20 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     <div className={`ptm-root${view === "schedule" && isMobileSchedule ? " ptm-msched" : ""}`}>
       <MobileSheetBehavior />
       <div className="ptm-eyebrow">던휘트니스 삼성점</div>
-      <h1 className="ptm-title">회원 관리</h1>
+      <div className="ptm-title-row">
+        <h1 className="ptm-title">회원 관리</h1>
+        {loaded && (
+          <button
+            type="button"
+            className={`ptm-sync-btn${syncState.error ? " bad" : ""}${syncState.busy ? " busy" : ""}`}
+            onClick={() => runSync("full", true)}
+            disabled={syncState.busy}
+            title={syncState.error ? "연결이 불안정해요. 눌러서 다시 불러오기" : "F5 없이 최신 데이터 다시 불러오기"}
+          >
+            ↻ {syncState.error ? "재시도" : syncState.at ? syncTimeLabel(syncState.at) : "새로고침"}
+          </button>
+        )}
+      </div>
 
       {loadError && (
         <div className="ptm-load-error">
@@ -2716,7 +2854,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
           items={mobileScheduleItems}
           holidays={holidays}
           todayStr={today()}
-          onMonthChange={loadMonthHolidays}
+          onMonthChange={(ym) => { viewedMonthRef.current = ym; loadMonthHolidays(ym); }}
           onSelect={(id, x, y) => { if (!isBusyId(id)) openReservationMenu(id, x, y); }}
           onAdd={(date, time) => { resetQuickAddState(); setQuickForm((f) => ({ ...f, date, ...(time ? { time } : {}) })); setShowQuickAdd(true); }}
         />
