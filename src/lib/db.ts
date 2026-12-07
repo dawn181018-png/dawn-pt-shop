@@ -748,3 +748,40 @@ export async function listSignatureAdminEntries(): Promise<SignatureAdminEntry[]
   }
   return rows.map((r) => toCamel<SignatureAdminEntry>(r));
 }
+
+// ---------- 다른 기기 변경 반영(자동 갱신) ----------
+// 날짜 범위(양 끝 포함)의 예약만 다시 받는다 — 가벼운 자동 갱신용(권한 RLS 그대로).
+export async function listReservationsInRange(from: string, to: string): Promise<Reservation[]> {
+  const pageSize = 1000;
+  const rows: Record<string, unknown>[] = [];
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase
+      .from("reservations")
+      .select("*")
+      .gte("date", from)
+      .lte("date", to)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(start, start + pageSize - 1);
+    const page = must(data, error);
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows.map(mapReservation);
+}
+// Supabase 실시간: 예약·이용권·잔금·회원이 바뀌었다는 "신호"만 받는다(알림 내용은 쓰지 않고, 화면이 평소처럼 다시 불러온다).
+// 실시간이 꺼져 있거나 연결이 안 돼도 앱은 그대로 동작한다(창 복귀·일정 간격 갱신이 대신한다). 돌려준 함수로 구독을 끊는다.
+export function subscribeDataChanges(onChange: (table: string) => void): () => void {
+  const tables = ["reservations", "products", "payment_collections", "customers"];
+  let channel: ReturnType<typeof supabase.channel> | null = null;
+  try {
+    channel = supabase.channel(`ptm-sync-${Math.random().toString(36).slice(2)}`);
+    for (const table of tables) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table }, () => onChange(table));
+    }
+    channel.subscribe();
+  } catch {
+    channel = null;
+  }
+  return () => { if (channel) supabase.removeChannel(channel).catch(() => {}); };
+}
