@@ -28,5 +28,19 @@ show("처음 데이터 불러오는 동안 로고 화면", /\{!loaded && !splash
 show("15초 뒤에는 로고 화면을 걷음", /setSplashTimedOut\(true\), 15000/.test(ptm));
 show("홈 화면 아이콘 지정", /dawn-apple-icon\.png/.test(read("src/app/layout.tsx")) && existsSync(root + "public/dawn-apple-icon.png"));
 
+// 앱을 여는 순간(서버가 첫 화면을 보내기 전)의 검은 화면 대책: 홈 화면 앱 정보 + 아이폰 기종별 시작 그림
+const layout = read("src/app/layout.tsx");
+const sizes = [...layout.matchAll(/\[(\d+), (\d+), (\d)\],/g)].map((m) => [+m[1], +m[2], +m[3]]);
+show("아이폰 시작 그림 기종 목록 10개 이상", sizes.length >= 10, String(sizes.length));
+const missing = sizes.filter(([w, h, r]) => !existsSync(`${root}public/startup/dawn-${w * r}x${h * r}.png`));
+show("기종별 시작 그림 파일이 모두 있음", missing.length === 0, JSON.stringify(missing));
+show("홈 화면 앱으로 열기 + 시작 그림 등록", /appleWebApp:\s*\{[\s\S]*capable: true[\s\S]*startupImage/.test(layout));
+show("예전 아이폰용 앱 표시", /name="apple-mobile-web-app-capable" content="yes"/.test(layout));
+const mf = read("src/app/manifest.ts");
+show("앱 정보 배경색이 주황", /background_color: "#FF5F11"/.test(mf));
+const icons = [...mf.matchAll(/src: "([^"]+)"/g)].map((m) => m[1]);
+show("앱 정보 아이콘 파일이 있음", icons.length >= 2 && icons.every((i) => existsSync(root + "public" + i)), icons.join(","));
+show("앱 정보 파일은 로그인 검사 없이 열림", /manifest\.webmanifest\|/.test(matcher));
+
 if (fail) { console.log(`\n${fail}개 실패`); process.exit(1); }
 console.log("\n모두 통과");
