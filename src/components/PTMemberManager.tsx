@@ -24,6 +24,7 @@ import { CustomerCancelLogs, CancelLogsSheet } from "./CancelLogs";
 import { syncWindow, mergeReservationsInWindow, sameData, syncTimeLabel } from "@/lib/dataSync";
 import MobileSheetBehavior from "./MobileSheetBehavior";
 import MobileSalesReport from "./MobileSalesReport";
+import ScheduleCommandBox from "./ScheduleCommandBox";
 import { sessionTotals, type ReportPeriod, type DateRange } from "@/lib/salesReport";
 import type { ReservationCancelLog } from "@/lib/cancelLogs";
 import { firstDelegationDay, latestStatusLogs, type ReservationStatusLog } from "@/lib/delegateSettlement";
@@ -2891,6 +2892,16 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             </button>
           ))}
         </div>
+      )}
+
+      {/* 스케줄 명령 입력창: 대표 화면에서만(대리 트레이너·회원 화면에는 없음). 실행은 기존 옮기기·취소 함수 그대로 */}
+      {view === "schedule" && !isDelegate && loaded && (
+        <ScheduleCommandBox
+          reservations={reservations}
+          customers={customers}
+          onMove={(id, date, time) => moveReservation(id, date, time, { skipTrainerCheck: true })}
+          onCancel={(id) => setReservationStatus(id, "cancelled")}
+        />
       )}
 
       {view === "schedule" && isMobileSchedule && (

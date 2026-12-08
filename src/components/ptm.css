@@ -1241,3 +1241,44 @@ body:has(.ptm-root) { background:#EEF2FA; }
 .msr-chips span.warn b { color:var(--coral); }
 .msr-section-title { font-size:17px; font-weight:800; margin:14px 2px 8px; letter-spacing:-0.02em; }
 .msr-more-btn { width:100%; min-height:46px; border:none; border-radius:var(--r-md); background:var(--fill); color:var(--primary-text); font:inherit; font-size:14.5px; font-weight:700; cursor:pointer; margin:0 0 14px; }
+
+/* ---- 스케줄 명령 입력창(대표 전용) + 확인 카드 ---- */
+.scb { margin:0 0 10px; }
+.scb-row { display:flex; gap:6px; }
+.scb-input { flex:1; min-width:0; height:42px; border:none; border-radius:12px; background:var(--fill); padding:0 12px; font:inherit; font-size:16px; color:var(--ink); }
+.scb-input:focus { outline:none; background:#FFFFFF; box-shadow:0 0 0 2px rgba(10,102,220,0.45); }
+.scb-go { flex-shrink:0; display:flex; align-items:center; gap:4px; height:42px; padding:0 14px; border:none; border-radius:12px; background:var(--amber); color:#FFFFFF; font:inherit; font-size:14.5px; font-weight:700; cursor:pointer; }
+.scb-go:disabled { opacity:0.45; cursor:default; }
+.scb-msg { position:relative; margin-top:6px; padding:9px 34px 9px 12px; border-radius:12px; font-size:13px; line-height:1.45; }
+.scb-msg.ok { background:rgba(52,199,89,0.14); color:#14532D; }
+.scb-msg.warn { background:rgba(255,59,48,0.10); color:#8A0014; }
+.scb-undo { margin-left:8px; border:none; border-radius:999px; background:#FFFFFF; color:var(--primary-text); font:inherit; font-size:12.5px; font-weight:700; padding:4px 10px; cursor:pointer; }
+.scb-x { position:absolute; top:6px; right:6px; width:26px; height:26px; border:none; background:none; color:inherit; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.ptm-sheet.scb-sheet { max-width:520px; }
+.scb-said { font-size:13px; color:var(--ink-dim); margin:-4px 0 10px; word-break:keep-all; }
+.scb-field { margin-bottom:12px; }
+.scb-label { font-size:12.5px; font-weight:700; color:var(--ink-dim); margin-bottom:5px; }
+.scb-label small { font-weight:500; }
+.scb-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.scb-chips button { min-height:38px; padding:0 13px; border:1.5px solid transparent; border-radius:999px; background:var(--fill); font:inherit; font-size:14px; font-weight:600; color:var(--ink); cursor:pointer; }
+.scb-chips button.on { background:var(--primary-weak); border-color:#0A66DC; color:var(--primary-text); }
+.scb-chips small { font-weight:500; color:var(--ink-dim); }
+.scb-res { display:block; width:100%; text-align:left; min-height:42px; padding:9px 12px; border:1.5px solid transparent; border-radius:12px; background:var(--fill); font:inherit; font-size:14px; color:var(--ink); cursor:pointer; margin-bottom:5px; }
+.scb-res.on { background:var(--primary-weak); border-color:#0A66DC; cursor:default; font-weight:600; }
+.scb-link { display:inline; margin-left:8px; border:none; background:none; color:var(--primary-text); font:inherit; font-size:12.5px; font-weight:600; text-decoration:underline; cursor:pointer; padding:0; }
+.scb-list { margin-top:4px; }
+.scb-hint { font-size:12.5px; color:var(--ink-dim); margin:2px 0 6px; }
+.scb-alert { font-size:13px; color:#8A0014; background:rgba(255,59,48,0.10); border-radius:10px; padding:8px 10px; margin:4px 0 6px; line-height:1.45; }
+.scb-check { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.scb-check input { width:20px; height:20px; }
+.scb-dt { display:flex; gap:6px; }
+.scb-dt input { flex:1; min-width:0; height:42px; border:none; border-radius:10px; background:var(--fill); padding:0 10px; font:inherit; font-size:16px; color:var(--ink); }
+.scb-summary { background:var(--primary-weak); color:var(--ink); border-radius:12px; padding:10px 12px; font-size:14.5px; font-weight:700; margin:4px 0 10px; line-height:1.45; }
+.scb-overlap { font-size:13px; font-weight:600; color:#B83000; margin-top:3px; }
+.scb-note { font-size:12.5px; font-weight:500; color:var(--ink-dim); margin-top:3px; }
+.ptm-save-btn.scb-run { width:100%; }
+.ptm-save-btn.scb-run:disabled { opacity:0.45; box-shadow:none; }
+@media (max-width:640px) {
+  .ptm-root.ptm-msched .scb { margin:8px 0 6px; }
+  .scb-input, .scb-go { height:40px; }
+}
