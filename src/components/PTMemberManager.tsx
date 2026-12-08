@@ -50,6 +50,7 @@ import {
 import { proxyCompleteWithSignature } from "@/app/proxy/actions";
 import { buildPaymentRows, summarizePayments, dailyTotals, firstPurchaseMap, collectedByProduct, paidOf, paidTotalOf, unpaidOf, monthRange, type PaymentRow } from "@/lib/accounting";
 import "./ptm.css";
+import DawnSplash from "./DawnSplash";
 
 function SignatureThumb({ path }: { path?: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -328,6 +329,12 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 처음 데이터 불러오기가 실패하면 목록이 전부 비어 "등록된 고객이 없어요"처럼 보여 데이터가 사라진 것으로
   // 오해하기 쉽다. 실패 사실을 화면 위에 계속 띄워두고 새로고침을 안내한다(2초 뒤 사라지는 알림 대신).
   const [loadError, setLoadError] = useState(false);
+  // 로고 로딩 화면은 처음 데이터를 다 불러오면 사라진다. 인터넷이 아주 느려도 15초 뒤에는 걷어서 화면을 막지 않는다.
+  const [splashTimedOut, setSplashTimedOut] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSplashTimedOut(true), 15000);
+    return () => window.clearTimeout(t);
+  }, []);
   const [view, setView] = useState("schedule");
   // 휴대폰 아래 탭 바의 "더보기" 메뉴 열림 여부(화면 표시만, 데이터와 무관)
   const [moreOpen, setMoreOpen] = useState(false);
@@ -2808,6 +2815,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   return (
     <div className={`ptm-root${view === "schedule" && isMobileSchedule ? " ptm-msched" : ""}`}>
       <MobileSheetBehavior />
+      {!loaded && !splashTimedOut && <DawnSplash />}
       <div className="ptm-eyebrow">던휘트니스 삼성점</div>
       <div className="ptm-title-row">
         <h1 className="ptm-title">회원 관리</h1>

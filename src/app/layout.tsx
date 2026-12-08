@@ -16,6 +16,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "던휘트니스 삼성점 · 회원 관리",
   description: "PT샵 회원/예약/매출 관리 시스템",
+  // 휴대폰 홈 화면에 추가했을 때 보이는 앱 아이콘(DAWN 주황 로고)
+  icons: {
+    apple: [{ url: "/dawn-apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 // 휴대폰에서 처음부터 기기 폭에 맞춰 그린다. 손가락으로 확대·축소하는 기능은 막지 않는다(maximumScale/userScalable 미지정).

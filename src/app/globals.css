@@ -32,3 +32,18 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* 로딩 화면: 검은 화면 대신 DAWN 주황 로고(그림 배경색과 같은 주황으로 화면 전체를 채운다) */
+.dawn-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #FF5F11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dawn-splash-logo {
+  width: min(70vw, 320px);
+  height: auto;
+}
