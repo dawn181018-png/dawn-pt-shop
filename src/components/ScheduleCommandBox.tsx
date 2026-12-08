@@ -23,6 +23,7 @@ type Draft = {
   toDateOpts: DateOpt[]; toDate: Ymd | "";
   toTimeOpts: TimeOpt[]; toTime: string;
   pastOk: boolean;
+  keepTime: boolean; // "목요일로 옮겨줘"처럼 시간을 말하지 않으면 원래 시간 그대로
 };
 type Done = { kind: "move" | "cancel"; resId: string; name: string; before: { date: Ymd; time: string }; after?: { date: Ymd; time: string }; duration: number };
 
@@ -68,6 +69,7 @@ export default function ScheduleCommandBox({
       toDateOpts: p.target?.dates || [], toDate: p.target && p.target.dates.length === 1 ? p.target.dates[0].date : "",
       toTimeOpts: p.target?.times || [], toTime: p.target && p.target.times.length === 1 ? p.target.times[0].time : "",
       pastOk: false,
+      keepTime: p.targetTimeFromSource,
     };
     setMsg(null);
     setDraft(autoResolve(d));
@@ -75,7 +77,7 @@ export default function ScheduleCommandBox({
 
   // 날짜·시간 후보가 여럿이어도, 그 회원의 실제 예약이 딱 하나에만 있으면 그걸로 정한다(추측이 아니라 예약 기록으로 확인).
   const autoResolve = (d: Draft): Draft => {
-    if (!d.customerId || d.resId) return d;
+    if (!d.customerId || d.resId) return withKeptTime(d);
     const dates = d.srcDate ? [d.srcDate] : d.srcDateOpts.map((x) => x.date);
     const times = d.srcTime ? [d.srcTime] : d.srcTimeOpts.map((x) => x.time);
     if (dates.length === 0 && times.length === 0) return d;
@@ -83,8 +85,9 @@ export default function ScheduleCommandBox({
     const hits = matchReservations(reservations, [d.customerId], dates, times).filter((r) => dates.length > 0 || r.date >= kstNow().date);
     const live = hits.filter((r) => r.status !== "cancelled");
     const pick = live.length === 1 ? live[0] : live.length === 0 && hits.length === 1 ? hits[0] : null;
-    return pick ? { ...d, resId: pick.id, srcDate: pick.date, srcTime: hhmm(pick.time) } : d;
+    return pick ? withKeptTime({ ...d, resId: pick.id, srcDate: pick.date, srcTime: hhmm(pick.time) }) : d;
   };
+  const withKeptTime = (d: Draft): Draft => (d.keepTime && d.srcTime && !d.toTime ? { ...d, toTime: d.srcTime } : d);
 
   const view = useMemo(() => {
     if (!draft) return null;
@@ -151,7 +154,7 @@ export default function ScheduleCommandBox({
       srcDateOpts: [{ date: cur.date, label: "" }], srcDate: cur.date, srcTimeOpts: [{ time: hhmm(cur.time), label: "" }], srcTime: hhmm(cur.time),
       resId: cur.id,
       toDateOpts: [{ date: done.before.date, label: "" }], toDate: done.before.date, toTimeOpts: [{ time: done.before.time, label: "" }], toTime: done.before.time,
-      pastOk: false,
+      pastOk: false, keepTime: false,
     });
     setDone(null);
   };
@@ -254,6 +257,9 @@ export default function ScheduleCommandBox({
                   <input type="date" value={draft.toDate} onChange={(e) => upd({ toDate: e.target.value, pastOk: false })} aria-label="옮길 날짜" />
                   <input type="time" step={300} value={draft.toTime} onChange={(e) => upd({ toTime: e.target.value, pastOk: false })} aria-label="옮길 시간" />
                 </div>
+                {draft.toDateOpts.length === 0 && draft.toTimeOpts.length === 0 && !draft.toDate && !draft.toTime && (
+                  <div className="scb-alert">문장에서 옮길 날짜·시간을 찾지 못했어요. “목요일 저녁 7시로”처럼 “…로”를 붙여 말하거나 아래 칸에서 골라주세요.</div>
+                )}
                 {view.same && <div className="scb-hint">지금 예약과 같은 시간이에요.</div>}
                 {view.past && (
                   <label className="scb-alert scb-check"><input type="checkbox" checked={draft.pastOk} onChange={(e) => upd({ pastOk: e.target.checked })} /> 지나간 시간이에요. 그래도 옮길게요.</label>

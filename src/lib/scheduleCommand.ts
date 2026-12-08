@@ -17,6 +17,7 @@ export type ParsedCommand = {
   source: Slot; // 대상 예약
   target: Slot | null; // 옮길 곳(변경일 때만)
   targetDateFromSource: boolean; // 옮길 곳에 날짜가 없어서 원래 날짜를 그대로 쓴 경우
+  targetTimeFromSource: boolean; // 옮길 곳에 시간이 없어서("목요일로") 원래 시간을 그대로 쓰는 경우
   unsupported: string | null; // 지원하지 않는 표현 안내
 };
 
@@ -142,25 +143,34 @@ export function parseCommand(input: string, today: Ymd, names: string[]): Parsed
 
   let sourceSeg = rest, targetSeg = "";
   if (action === "move") {
-    // "...예약을/스케줄을/님을 ⟨옮길 곳⟩로 변경해줘" → 목적어 표시(을/를) 뒤가 옮길 곳
-    const obj = rest.match(/^(.*?(?:예약|스케줄|일정|수업|레슨|님|⟂)\s*(?:을|를))\s+(.*)$/);
-    if (obj) { sourceSeg = obj[1]; targetSeg = obj[2]; }
-    else {
-      // 목적어 표시가 없으면 "…로/으로 변경"의 바로 앞 날짜·시간 덩어리를 옮길 곳으로
-      const to = rest.match(/^(.*?)((?:(?:이번|다음|다다음)?\s*주?\s*[월화수목금토일]요일|오늘|내일|모레|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*\/\s*\d{1,2})?\s*(?:오전|오후|아침|저녁|새벽|밤|낮)?\s*(?:\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)|정오))\s*(?:으로|로)\s*(?:변경|옮|바꿔|바꾸|이동|미뤄|당겨)/);
-      if (to) { sourceSeg = to[1]; targetSeg = to[2]; }
+    // 옮길 곳 = "⟨날짜·시간⟩로/으로" 덩어리(문장 어디에 있든, 뒤에 "스케줄 변경" 같은 말이 붙어도).
+    // 여러 개면 마지막 것. 그 덩어리를 뺀 나머지가 대상 예약.
+    const DATE = String.raw`(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*\/\s*\d{1,2}|오늘|금일|내일|명일|모레|글피|(?:(?:이번|다음|다다음)\s*주|담주|금주)?\s*[월화수목금토일]\s*요일`;
+    const TIME = String.raw`(?:오전|오후|아침|새벽|저녁|밤|낮)?\s*\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)|정오`;
+    const CHUNK = new RegExp(String.raw`((?:${DATE})\s*(?:${TIME})?|(?:${TIME}))\s*(?:으로|로)(?=\s|$|[.!?,]|변경|옮|바꿔|바꾸|이동|미뤄|당겨|해)`, "g");
+    const all = [...rest.matchAll(CHUNK)];
+    const last = all[all.length - 1];
+    if (last && last.index !== undefined) {
+      targetSeg = last[1];
+      sourceSeg = `${rest.slice(0, last.index)} ${rest.slice(last.index + last[0].length)}`;
+    } else {
+      // "…예약을 ⟨옮길 곳⟩ …" 처럼 "로"가 없으면 목적어 표시(을/를) 뒤를 옮길 곳으로
+      const obj = rest.match(/^(.*?(?:예약|스케줄|일정|수업|레슨|님|⟂)\s*(?:을|를))\s+(.*)$/);
+      if (obj) { sourceSeg = obj[1]; targetSeg = obj[2]; }
     }
   }
   const sd = parseDate(sourceSeg, today), st = parseTime(sourceSeg);
   const source: Slot = { dates: sd.dates, times: st.times, dateText: sd.text, timeText: st.text };
   let target: Slot | null = null;
   let targetDateFromSource = false;
+  let targetTimeFromSource = false;
   if (action === "move") {
     const td = parseDate(targetSeg, today), tt = parseTime(targetSeg);
     target = { dates: td.dates, times: tt.times, dateText: td.text, timeText: tt.text };
     if (target.dates.length === 0 && target.timeText && source.dates.length > 0) { target.dates = source.dates; targetDateFromSource = true; }
+    if (target.times.length === 0 && target.dateText) targetTimeFromSource = true; // "목요일로 옮겨줘" = 시간은 그대로
   }
-  return { action, nameText: nm.nameText, exactNames: nm.exact, similarNames: nm.similar, source, target, targetDateFromSource, unsupported };
+  return { action, nameText: nm.nameText, exactNames: nm.exact, similarNames: nm.similar, source, target, targetDateFromSource, targetTimeFromSource, unsupported };
 }
 
 // ---- 예약 찾기(화면이 넘긴 예약 목록에서) ----

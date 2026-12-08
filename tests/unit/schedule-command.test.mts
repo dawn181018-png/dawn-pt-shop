@@ -44,6 +44,18 @@ show("목적어 없이 '…로 변경'", eq(D(p.source), ["2026-12-10"]) && eq(D
 p = P("오늘 12시 홍길동 예약을 3시로 옮겨줘");
 show("옮길 날짜 없으면 원래 날짜", eq(D(p.target), ["2026-12-08"]) && p.targetDateFromSource);
 
+// 2026-12-08 사장님 휴대폰에서 옮길 시간을 못 읽던 문장: "…로" 뒤에 "스케줄 변경"이 붙은 경우
+p = P("오늘 2시 홍길동 님 목요일 저녁 7시로 스케줄 변경 해 줘");
+show("'…7시로 스케줄 변경' → 옮길 곳 읽음", p.action === "move" && eq(D(p.source), ["2026-12-08"]) && eq(H(p.source), ["02:00", "14:00"]) && eq(D(p.target), ["2026-12-10"]) && eq(H(p.target), ["19:00"]));
+p = P("목요일 저녁 7시로 오늘 2시 홍길동 예약 옮겨줘");
+show("옮길 곳이 앞에 와도", eq(D(p.source), ["2026-12-08"]) && eq(D(p.target), ["2026-12-10"]) && eq(H(p.target), ["19:00"]));
+p = P("홍길동 오늘 2시 예약 내일 3시로 바꿔줘");
+show("목적어 표시 없이 '내일 3시로'", eq(D(p.target), ["2026-12-09"]) && eq(H(p.target), ["03:00", "15:00"]));
+p = P("오늘 2시 홍길동 예약 목요일로 옮겨줘");
+show("날짜만 말하면 시간은 그대로", eq(D(p.target), ["2026-12-10"]) && p.targetTimeFromSource);
+p = P("오늘 2시 홍길동 님 예약을 3시 반으로 미뤄줘");
+show("'3시 반으로' = 같은 날", eq(D(p.target), ["2026-12-08"]) && eq(H(p.target), ["03:30", "15:30"]));
+
 // 예약 찾기·겹침·과거
 const R = (id: string, cid: string, date: string, time: string, status = "scheduled", duration = 50): C.ResLite => ({ id, customerId: cid, date, time, duration, status, type: "pt", seriesId: null });
 const list = [R("a", "c1", "2026-12-08", "12:00:00"), R("b", "c2", "2026-12-10", "19:00"), R("c", "c3", "2026-12-10", "19:30", "cancelled"), R("d", "c1", "2026-12-20", "10:00")];
