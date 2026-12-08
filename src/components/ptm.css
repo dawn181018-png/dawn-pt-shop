@@ -1282,3 +1282,30 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .ptm-root.ptm-msched .scb { margin:8px 0 6px; }
   .scb-input, .scb-go { height:40px; }
 }
+
+/* ---- 휴대폰 회계 > 결제 내역: 한 건씩 카드(PC는 표 그대로) ---- */
+.pay-cards { display:flex; flex-direction:column; gap:8px; }
+.pay-card { background:rgba(255,255,255,0.92); border-radius:var(--r-md); box-shadow:var(--shadow-card); padding:12px 14px; cursor:default; -webkit-tap-highlight-color:transparent; }
+.pay-card.editable { cursor:pointer; }
+.pay-card.editable:active { background:#F1F5FC; }
+.pay-card-top { display:flex; align-items:center; gap:6px; min-width:0; }
+.pay-card-name { font-size:16px; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pay-card-amt { margin-left:auto; padding-left:8px; font-size:16.5px; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pay-kind { flex-shrink:0; font-size:11.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:var(--fill); color:var(--ink-dim); }
+.pay-kind.k-new { background:rgba(52,199,89,0.16); color:#1F7A36; }
+.pay-kind.k-renew { background:var(--primary-weak); color:var(--primary-text); }
+.pay-kind.k-col { background:rgba(255,149,0,0.16); color:#8A4B00; }
+.pay-kind.k-tr { background:var(--fill); color:var(--ink-dim); }
+.pay-card-prod { font-size:13.5px; color:var(--ink); margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pay-card-sub { display:flex; flex-wrap:wrap; gap:2px 10px; font-size:12.5px; color:var(--ink-dim); margin-top:3px; }
+.pay-card-foot { display:flex; align-items:center; gap:8px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+.pay-unpaid { font-size:13px; font-weight:700; color:var(--coral); }
+.pay-card-btns { margin-left:auto; display:flex; gap:6px; }
+.pay-card-btns button { min-height:30px; }
+@media (max-width:640px) {
+  /* 결제 내역 필터: 검색은 한 줄 전체, 나머지는 두 칸씩 */
+  .ptm-toolbar.ptm-acct-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .ptm-toolbar.ptm-acct-filters .ptm-search { grid-column:1 / -1; }
+  .ptm-toolbar.ptm-acct-filters .ptm-sort { width:100%; min-width:0; }
+  .ptm-toolbar.ptm-acct-filters .ptm-acct-check { min-height:40px; }
+}

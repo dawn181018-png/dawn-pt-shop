@@ -37,5 +37,10 @@ show("Oswald·Inter 이름이 남아 있지 않다", !/'Oswald'|'Inter'/.test(cs
 const layout = read("src/app/layout.tsx");
 show("앱 안에 포함된 Pretendard 조각 글꼴을 쓴다", /pretendard\/dist\/web\/variable\/pretendardvariable-dynamic-subset\.css/.test(layout));
 
+// 휴대폰 회계 결제 내역: 표 대신 카드, 누르면 PC와 같은 수정 창
+const payCards = ptm.slice(ptm.indexOf('<div className="pay-cards">'), ptm.indexOf('<div className="ptm-table-wrap">', ptm.indexOf('<div className="pay-cards">')));
+show("휴대폰 결제 내역은 카드로", /\{isMobileSchedule \? \(\s*\/\/[^\n]*\n\s*<div className="pay-cards">/.test(ptm));
+show("카드를 누르면 기존 수정 창(잔금/판매)", /openCollectionEdit\(r\.collection\) : openPayEdit\(r\)/.test(payCards) && /setPayHistoryRow\(r\)/.test(payCards) && /setReceiptView/.test(payCards));
+
 if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
 console.log("\n디자인 메뉴·글꼴 시험 통과");

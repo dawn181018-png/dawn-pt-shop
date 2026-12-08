@@ -3269,8 +3269,48 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
               <option value={100}>100개씩</option>
             </select>
           </div>
-          {paymentLogs !== null && <div className="ptm-acct-hint">행을 누르면 결제금액·결제일·결제수단을 고칠 수 있어요. 고친 내용은 수정 이력에 남아요.</div>}
+          {paymentLogs !== null && <div className="ptm-acct-hint">{isMobileSchedule ? "카드" : "행"}을 누르면 결제금액·결제일·결제수단을 고칠 수 있어요. 고친 내용은 수정 이력에 남아요.</div>}
 
+          {isMobileSchedule ? (
+            // 휴대폰: 표 대신 한 건씩 카드. 값·누르면 열리는 수정 창·영수증·수정 이력 버튼은 PC 표와 똑같다(같은 acctPageRows).
+            <div className="pay-cards">
+              {acctRows.length === 0 ? (
+                <div className="ptm-table-empty">{acctPeriodRows.length === 0 ? "이 기간에 결제 내역이 없어요" : "조건에 맞는 결제 내역이 없어요"}</div>
+              ) : acctPageRows.map((r) => {
+                const logs = paymentLogsByProduct[r.rowKey];
+                const isCollection = r.kind === "collection";
+                const receipts = !isCollection ? (receiptsByProduct[r.id] || []) : [];
+                return (
+                  <div key={r.rowKey} role="button" tabIndex={0} className={`pay-card${paymentLogs !== null ? " editable" : ""}`}
+                    onClick={() => (r.collection ? openCollectionEdit(r.collection) : openPayEdit(r))}
+                    onKeyDown={(e) => { if (e.key !== "Enter") return; if (r.collection) openCollectionEdit(r.collection); else openPayEdit(r); }}>
+                    <div className="pay-card-top">
+                      <span className={`pay-kind k-${isCollection ? "col" : r.kind}`}>{isCollection ? "잔금" : r.kind === "new" ? "신규" : "재등록"}</span>
+                      {r.isTransfer && <span className="pay-kind k-tr">양도</span>}
+                      <span className="pay-card-name">{r.customerName}</span>
+                      <span className="pay-card-amt">{r.paid.toLocaleString()}원</span>
+                    </div>
+                    <div className="pay-card-prod">{r.name}</div>
+                    <div className="pay-card-sub">
+                      <span>{koDate(r.paidDate)}</span>
+                      <span>{paymentMethodLabel[r.paymentMethod] || "-"}</span>
+                      <span>판매가 {Number(r.price || 0).toLocaleString()}원</span>
+                      {isCollection && <span>판매 {koDate(r.saleDate)}</span>}
+                    </div>
+                    {(r.unpaid > 0 || receipts.length > 0 || logs) && (
+                      <div className="pay-card-foot">
+                        {r.unpaid > 0 && <span className="pay-unpaid">미수금 {r.unpaid.toLocaleString()}원</span>}
+                        <span className="pay-card-btns">
+                          {receipts.length > 0 && <button className="ptm-receipt-btn has" onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><Receipt size={12} /> 영수증 {receipts.length}</button>}
+                          {logs && <button className="ptm-acct-edited" onClick={(e) => { e.stopPropagation(); setPayHistoryRow(r); }}>수정됨{logs.length > 1 ? ` ${logs.length}` : ""}</button>}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="ptm-table-wrap">
             {acctRows.length === 0 ? (
               <div className="ptm-table-empty">{acctPeriodRows.length === 0 ? "이 기간에 결제 내역이 없어요" : "조건에 맞는 결제 내역이 없어요"}</div>
@@ -3299,6 +3339,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
               </table>
             )}
           </div>
+          )}
           {acctPageCount > 1 && (
             <div className="ptm-acct-pager">
               <button className="ptm-nav-btn" disabled={acctPageSafe === 0} onClick={() => setAcctPage(acctPageSafe - 1)}><ChevronLeft size={16} /></button>
