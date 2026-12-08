@@ -29,6 +29,13 @@ For anything touching the Supabase schema or a deploy, work through this yoursel
 
 If step 3 turns up something you're not sure about, stop and ask — that's the one exception to working hands-off. If it checks out, proceed and report back briefly: what you checked and why it's safe. Don't skip the report even when nothing was wrong — the owner isn't watching the screen while it happens.
 
+## main 합치기 (2026-12-08 사장님 상시 승인)
+
+- 작업 갈래에서 만든 변경은 **자동 점검이 초록이고 내가 직접 확인해서 문제없으면, 사장님이 따로 말하지 않아도 바로 main에 합친다.**
+  합친 뒤에는 Vercel 배포 결과까지 확인해서 쉬운 말로 보고한다(되돌릴 지점 번호 포함).
+- 자동 점검이 빨간 X이거나, 확인 중 조금이라도 걱정되는 점이 있으면 합치지 말고 먼저 보고·질문한다.
+- DB 변경 파일(마이그레이션), 데이터 삭제, 돈·횟수 계산 규칙 변경, 강제 덮어쓰기(force push)는 이 승인에 포함되지 않는다 — 지금처럼 매번 먼저 묻는다.
+
 ## 자동 점검 (2026-11-11 도입 — 오류 예방 규칙)
 
 - 코드를 GitHub에 올리면 Actions "자동 점검"이 타입·lint·계산 시험(`tests/unit`)·빈 시험용 DB 회귀 시험(`tests/db`)·빌드를 돌린다.
