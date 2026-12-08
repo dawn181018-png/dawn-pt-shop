@@ -1245,8 +1245,13 @@ body:has(.ptm-root) { background:#EEF2FA; }
 /* ---- 스케줄 명령 입력창(대표 전용) + 확인 카드 ---- */
 .scb { margin:0 0 10px; }
 .scb-row { display:flex; gap:6px; }
-.scb-input { flex:1; min-width:0; height:42px; border:none; border-radius:12px; background:var(--fill); padding:0 12px; font:inherit; font-size:16px; color:var(--ink); }
+.scb-field-wrap { position:relative; flex:1; min-width:0; display:flex; }
+/* 오른쪽 X(모두 지우기) 버튼 자리만큼 글자 칸을 비워 둔다 */
+.scb-input { flex:1; min-width:0; height:42px; border:none; border-radius:12px; background:var(--fill); padding:0 40px 0 12px; font:inherit; font-size:16px; color:var(--ink); }
 .scb-input:focus { outline:none; background:#FFFFFF; box-shadow:0 0 0 2px rgba(10,102,220,0.45); }
+/* 입력칸 안 오른쪽 X: 누르면 입력한 명령을 한 번에 지움(손가락으로 누르기 쉽게 누르는 영역은 36px) */
+.scb-clear { position:absolute; top:50%; right:3px; transform:translateY(-50%); width:36px; height:36px; border:none; background:none; padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.scb-clear svg { width:20px; height:20px; padding:4px; box-sizing:border-box; border-radius:50%; background:#A0A8B5; color:#FFFFFF; }
 .scb-go { flex-shrink:0; display:flex; align-items:center; gap:4px; height:42px; padding:0 14px; border:none; border-radius:12px; background:var(--amber); color:#FFFFFF; font:inherit; font-size:14.5px; font-weight:700; cursor:pointer; }
 .scb-go:disabled { opacity:0.45; cursor:default; }
 .scb-msg { position:relative; margin-top:6px; padding:9px 34px 9px 12px; border-radius:12px; font-size:13px; line-height:1.45; }

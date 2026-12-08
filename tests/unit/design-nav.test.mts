@@ -50,5 +50,11 @@ show("휴대폰 달력 압축 규칙이 있음", calAt > 0);
 show("휴대폰 폭에서만 적용", /@media \(max-width: 640px\)/.test(cal) && /\.ptm-root\.ptm-msched \.ptm-mcal-cell \{[^}]*height:20px/.test(cal));
 show("날짜 줄 사이 간격(막대가 위 날짜에 붙어 보이게)", /\.ptm-mcal-grid \{ row-gap:4px; \}/.test(cal));
 
+// 스케줄 명령 칸 X(모두 지우기) 버튼(2026-12-09): 글자가 있을 때만 보이고, 누르면 글자·틀린 명령 안내를 지우고 다시 입력칸에 커서
+const scb = read("src/components/ScheduleCommandBox.tsx");
+show("명령 칸에 X 버튼(글자 있을 때만)", /\{text && \(\s*<button type="button" className="scb-clear" onClick=\{clearText\}/.test(scb));
+show("X 누르면 글자·안내 지우고 다시 입력", /const clearText = \(\) => \{ setText\(""\); setMsg\(null\); inputRef\.current\?\.focus\(\); \};/.test(scb));
+show("X 자리만큼 글자 칸 오른쪽 여백", /\.scb-input \{[^}]*padding:0 40px 0 12px/.test(cssAll) && /\.scb-clear \{[^}]*width:36px; height:36px/.test(cssAll));
+
 if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
 console.log("\n디자인 메뉴·글꼴 시험 통과");

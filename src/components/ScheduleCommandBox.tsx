@@ -2,7 +2,7 @@
 // 스케줄 "명령 입력창"(대표 화면 전용). 문장을 해석해 확인 카드를 띄우고, "실행"을 한 번 누르면
 // 부모가 넘겨준 기존 함수(예약 옮기기 / 예약 취소)를 그대로 부른다. 여기서는 아무것도 직접 저장하지 않는다.
 // 애매하면(이름·날짜·시간·예약이 하나로 정해지지 않으면) 실행 버튼이 잠기고 카드에서 고르게 한다.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Send, X } from "lucide-react";
 import {
   parseCommand, kstNow, matchReservations, nearbyReservations, overlapCount, endTime, isPast, shortDate, hhmm,
@@ -42,8 +42,11 @@ export default function ScheduleCommandBox({
   onCancel: (resId: string) => Promise<void>;
 }) {
   const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // X 버튼: 입력한 명령을 한 번에 지우고(틀린 명령 안내도 같이 닫음) 바로 다시 입력할 수 있게 입력칸에 커서를 둔다.
+  const clearText = () => { setText(""); setMsg(null); inputRef.current?.focus(); };
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const nameOf = (id: string | null) => customers.find((c) => c.id === id)?.name || "";
@@ -164,10 +167,18 @@ export default function ScheduleCommandBox({
   return (
     <div className="scb">
       <form className="scb-row" onSubmit={(e) => { e.preventDefault(); startDraft(text); }}>
-        <input
-          className="scb-input" type="text" value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="예: 내일 오후 3시 홍길동 님 예약 취소해줘" enterKeyHint="go" autoComplete="off" aria-label="스케줄 명령 입력"
-        />
+        <div className="scb-field-wrap">
+          <input
+            ref={inputRef}
+            className="scb-input" type="text" value={text} onChange={(e) => setText(e.target.value)}
+            placeholder="예: 내일 오후 3시 홍길동 님 예약 취소해줘" enterKeyHint="go" autoComplete="off" aria-label="스케줄 명령 입력"
+          />
+          {text && (
+            <button type="button" className="scb-clear" onClick={clearText} aria-label="입력 모두 지우기" title="모두 지우기">
+              <X size={14} strokeWidth={3} />
+            </button>
+          )}
+        </div>
         <button type="submit" className="scb-go" disabled={!text.trim()}><Send size={16} /> 실행</button>
       </form>
       {msg && <div className="scb-msg warn">{msg}</div>}
