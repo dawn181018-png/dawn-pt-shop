@@ -23,6 +23,8 @@ import PtUnitPrice from "./PtUnitPrice";
 import { CustomerCancelLogs, CancelLogsSheet } from "./CancelLogs";
 import { syncWindow, mergeReservationsInWindow, sameData, syncTimeLabel } from "@/lib/dataSync";
 import MobileSheetBehavior from "./MobileSheetBehavior";
+import MobileSalesReport from "./MobileSalesReport";
+import { sessionTotals, type ReportPeriod, type DateRange } from "@/lib/salesReport";
 import type { ReservationCancelLog } from "@/lib/cancelLogs";
 import { firstDelegationDay, latestStatusLogs, type ReservationStatusLog } from "@/lib/delegateSettlement";
 import { OWNER_KEY, trainerOptions, delegationEmailMap, trainerKeyOf, trainerAssignment, trainerConflicts, type TrainerOption } from "@/lib/trainers";
@@ -1255,6 +1257,10 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // null = 표가 아직 없음(SQL 실행 전) → 두 화면은 예전 기준(대리 이름·서명 위치)으로만 판단한다.
   const [statusLogs, setStatusLogs] = useState<ReservationStatusLog[] | null>(null);
   const [sigView, setSigView] = useState<"sheet" | "list">("sheet");
+  // 휴대폰 통계분석 리포트: 기간 종류·기준 날짜, 예전 12개월 그래프·표 펼침 여부(화면 표시만)
+  const [statsPeriod, setStatsPeriod] = useState<ReportPeriod>("month");
+  const [statsDate, setStatsDate] = useState(today());
+  const [statsShowDetail, setStatsShowDetail] = useState(false);
   const [statsSubTab, setStatsSubTab] = useState<"sales" | "unit">("sales"); // 통계분석 안: 매출 통계 / PT 단가 분석(조회 전용) // 고객 상세 > 서명 탭: 서명 시트(기본) / 예전 목록
   const statusLogMap = useMemo(() => latestStatusLogs(statusLogs), [statusLogs]);
   const needStatusLogs = !isDelegate && ((view === "delegation" && delegationSubTab === "settle") || (!!customerDetailId && customerDetailTab === "signatures"));
@@ -2704,6 +2710,13 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     [products, customers, archivedCustomers, acctRange, transferProductIds, firstPurchaseAt, collections],
   );
   const acctStats = useMemo(() => summarizePayments(acctPeriodRows), [acctPeriodRows]);
+  // 휴대폰 매출 리포트용: 아무 기간의 결제 줄 — 위 acctPeriodRows와 같은 함수·같은 재료(계산 동일)
+  const reportRowsFor = useMemo(
+    () => (range: DateRange) => buildPaymentRows(products, [...customers, ...archivedCustomers], range, transferProductIds, firstPurchaseAt, collections),
+    [products, customers, archivedCustomers, transferProductIds, firstPurchaseAt, collections],
+  );
+  // 휴대폰 통계 리포트용 레슨(세션) 매출 — 완료 레슨 단가 합계(통계분석·페이롤과 같은 규칙)
+  const reportSessionFor = useMemo(() => (range: DateRange) => sessionTotals(allReservations, range), [allReservations]);
   const acctDaily = useMemo(() => (acctPeriod === "week" ? dailyTotals(acctPeriodRows, acctRange.start, 7) : []), [acctPeriod, acctPeriodRows, acctRange]);
   const acctRows = useMemo(() => {
     let rows = acctPeriodRows;
@@ -3172,6 +3185,16 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
 
       {view === "accounting" && (
         <>
+          {isMobileSchedule && (
+            <MobileSalesReport
+              period={acctPeriod as ReportPeriod}
+              date={acctDate}
+              todayStr={today()}
+              onChange={(p, d) => { setAcctPeriod(p); setAcctDate(d); setAcctPage(0); }}
+              rowsFor={reportRowsFor}
+            />
+          )}
+          {!isMobileSchedule && (<>
           <div className="ptm-week-toolbar">
             <div className="ptm-tabs" style={{ margin: 0 }}>
               <button className={`ptm-tab ${acctPeriod === "day" ? "active" : ""}`} onClick={() => { setAcctPeriod("day"); setAcctPage(0); }}>일일 매출</button>
@@ -3205,7 +3228,9 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
               ))}
             </div>
           )}
+          </>)}
 
+          {isMobileSchedule && <div className="msr-section-title">결제 내역</div>}
           <div className="ptm-toolbar ptm-acct-filters">
             <div className="ptm-search">
               <Search size={15} color="#8a94a6" />
@@ -3359,6 +3384,42 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
 
       {view === "forecast" && (
         <>
+          {isMobileSchedule && (() => {
+            // 휴대폰: 숫자 4칸을 한 장으로 — 실제 등록금액(큰 글씨) + 계획 대비 진행 막대 + 예상·부족 줄. 값은 PC와 같은 forecastStats.
+            const fs = forecastStats;
+            const rate = fs.totalExpected > 0 ? Math.round((fs.totalActual / fs.totalExpected) * 100) : 0;
+            const isNow = forecastMonth === today().slice(0, 7);
+            return (
+              <>
+                <div className="msr-nav">
+                  <button type="button" className="msr-arrow" onClick={() => shiftForecastMonth(-1)} aria-label="이전 달"><ChevronLeft size={24} /></button>
+                  <button type="button" className="msr-title" onClick={() => setForecastMonth(today().slice(0, 7))} title="이번 달로 이동">
+                    <b>{forecastMonth.slice(0, 4)}년 {Number(forecastMonth.slice(5, 7))}월</b>{isNow && <span> · 이번 달</span>}
+                  </button>
+                  <button type="button" className="msr-arrow" onClick={() => shiftForecastMonth(1)} aria-label="다음 달"><ChevronRight size={24} /></button>
+                </div>
+                <section className="msr-card">
+                  <div className="msr-card-title">실제 등록금액 <span>실제 결제(입금) 기준</span></div>
+                  <div className="msr-total">{fs.totalActual.toLocaleString()}원</div>
+                  <div className="msr-progress" aria-label={`계획 대비 ${rate}%`}><span style={{ width: `${Math.min(100, rate)}%` }} /></div>
+                  <div className="msr-count">계획 대비 <b>{rate}%</b> 달성</div>
+                  <div className="msr-list">
+                    <div className="msr-line"><i className="msr-dot k-plan" /><div className="msr-line-main"><div className="msr-line-name">예상 총매출</div><div className="msr-line-sub">계획 {fs.plannedCount}명</div></div><div className="msr-line-amt">{fs.totalExpected.toLocaleString()}원</div></div>
+                    <div className={`msr-line${fs.totalGap > 0 ? " warn" : " zero"}`}><i className="msr-dot k-unpaid" /><div className="msr-line-main"><div className="msr-line-name">부족한 금액</div><div className="msr-line-sub">예상 − 실제</div></div><div className="msr-line-amt">{fs.totalGap.toLocaleString()}원</div></div>
+                    {fs.totalUnpaid > 0 && <div className="msr-line warn"><i className="msr-dot k-unpaid" /><div className="msr-line-main"><div className="msr-line-name">미수금</div><div className="msr-line-sub">실제 등록금액과 별도</div></div><div className="msr-line-amt">{fs.totalUnpaid.toLocaleString()}원</div></div>}
+                  </div>
+                  <div className="msr-chips">
+                    <span>관리 고객 <b>{forecastRows.length}</b>명</span>
+                    <span>달성 <b>{fs.achievedCount}</b>명</span>
+                    {fs.failedCount > 0 && <span className="warn">실패 <b>{fs.failedCount}</b></span>}
+                    {fs.postponedCount > 0 && <span>연기 <b>{fs.postponedCount}</b></span>}
+                  </div>
+                </section>
+                <div className="msr-section-title">고객별 계획</div>
+              </>
+            );
+          })()}
+          {!isMobileSchedule && (<>
           <div className="ptm-week-toolbar">
             <div className="ptm-week-nav">
               <button className="ptm-nav-btn" onClick={() => shiftForecastMonth(-1)}><ChevronLeft size={16} /></button>
@@ -3398,6 +3459,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
               <div className="ptm-pay-card-num">{forecastStats.totalExpected > 0 ? Math.round((forecastStats.totalActual / forecastStats.totalExpected) * 100) : 0}%</div>
             </div>
           </div>
+          </>)}
 
           <div className="ptm-toolbar">
             <div className="ptm-search">
@@ -3584,7 +3646,22 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       {view === "stats" && statsSubTab === "unit" && !isDelegate && (
         <PtUnitPrice products={products} customers={[...customers, ...archivedCustomers]} collections={collections} transferRecipientIds={transferProductIds} />
       )}
-      {view === "stats" && statsSubTab === "sales" && (
+      {view === "stats" && statsSubTab === "sales" && isMobileSchedule && (
+        <>
+          <MobileSalesReport
+            period={statsPeriod}
+            date={statsDate}
+            todayStr={today()}
+            onChange={(p, d) => { setStatsPeriod(p); setStatsDate(d); }}
+            rowsFor={reportRowsFor}
+            sessionFor={reportSessionFor}
+          />
+          <button type="button" className="msr-more-btn" onClick={() => setStatsShowDetail((v) => !v)} aria-expanded={statsShowDetail}>
+            {statsShowDetail ? "12개월 그래프·표 접기" : "12개월 그래프·표 자세히 보기"}
+          </button>
+        </>
+      )}
+      {view === "stats" && statsSubTab === "sales" && (!isMobileSchedule || statsShowDetail) && (
         <>
           <div className="ptm-pay-grid ptm-stats-hero" style={{ marginBottom: 14 }}>
             <div className="ptm-pay-hero" style={{ margin: 0 }}>

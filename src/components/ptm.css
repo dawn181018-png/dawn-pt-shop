@@ -1176,3 +1176,68 @@ body:has(.ptm-root) { background:#EEF2FA; }
 @media (prefers-reduced-transparency: reduce) {
   .ptm-tabs.ptm-mainnav, .ptm-ftab, .ptm-ftab-more, .ptm-mcal, .ptm-week-grid-wrap { background:#FFFFFF; -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
+
+/* ==================================================================================================
+   휴대폰 매출 리포트(회계·통계분석·매출 계획) — 일간/주간/월간 → 기간 이동 → 합계 → 막대 → 나눠 보기
+   (PC는 이 블록을 쓰지 않는다: 화면 자체가 휴대폰에서만 그려진다)
+   ================================================================================================== */
+.msr { display:flex; flex-direction:column; gap:12px; margin:4px 0 14px; }
+.msr-seg { display:flex; padding:4px; border-radius:999px; background:var(--fill); }
+.msr-seg button { flex:1; height:40px; border:none; background:none; border-radius:999px; font:inherit; font-size:15px; font-weight:600; color:var(--ink); cursor:pointer; }
+.msr-seg button.on { background:#FFFFFF; color:var(--primary-text); font-weight:800; box-shadow:0 2px 8px rgba(31,52,120,0.12); }
+.msr-nav { display:flex; align-items:center; gap:4px; }
+.msr-arrow { width:44px; height:44px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border:none; background:none; color:var(--ink); border-radius:12px; cursor:pointer; }
+.msr-arrow:active { background:var(--fill); }
+.msr-title { flex:1; min-width:0; border:none; background:none; font:inherit; color:var(--ink-dim); font-size:15px; cursor:pointer; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:44px; }
+.msr-title b { font-size:19px; font-weight:800; color:var(--primary-text); letter-spacing:-0.02em; }
+.msr-card { background:rgba(255,255,255,0.92); border-radius:var(--r-lg); box-shadow:var(--shadow-card); padding:18px 16px 10px; }
+.msr-card-title { text-align:center; font-size:15px; font-weight:600; color:var(--ink); }
+.msr-card-title span { display:block; font-size:11.5px; font-weight:500; color:var(--ink-dim); margin-top:1px; }
+.msr-total { text-align:center; font-size:30px; font-weight:800; letter-spacing:-0.03em; margin-top:4px; font-variant-numeric:tabular-nums; word-break:keep-all; }
+.msr-total.sm { font-size:26px; }
+.msr-count { text-align:center; font-size:13px; color:var(--ink-dim); margin-top:2px; }
+.msr-count b { color:var(--ink); }
+.msr-note { text-align:center; font-size:11px; color:var(--ink-dim); margin:6px 0 4px; line-height:1.4; }
+/* 최근 기간 막대 */
+.msr-bars { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; align-items:end; margin:14px 0 6px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.msr-bars.n7 { grid-template-columns:repeat(7,minmax(0,1fr)); }
+.msr-bar { display:flex; flex-direction:column; align-items:center; gap:4px; border:none; background:none; font:inherit; padding:0; cursor:pointer; min-width:0; color:var(--ink-dim); }
+.msr-bar-val { font-size:11px; font-weight:700; white-space:nowrap; color:var(--ink-dim); letter-spacing:-0.03em; }
+.msr-bar-track { width:100%; height:96px; display:flex; align-items:flex-end; justify-content:center; }
+.msr-bar-fill { width:min(26px,70%); border-radius:7px 7px 3px 3px; background:rgba(10,102,220,0.30); min-height:0; }
+.msr-bar-lab { font-size:12px; font-weight:600; line-height:1.2; text-align:center; white-space:nowrap; }
+.msr-bar-lab small { font-size:11px; font-weight:500; }
+.msr-bar.on .msr-bar-fill { background:#0A66DC; }
+.msr-bar.on .msr-bar-val, .msr-bar.on .msr-bar-lab { color:var(--primary-text); }
+.msr-bar.zero .msr-bar-val { font-weight:500; opacity:0.7; }
+/* 나눠 보기 목록 */
+.msr-list { display:flex; flex-direction:column; }
+.msr-list-head { font-size:13px; font-weight:700; color:var(--ink-dim); padding:8px 2px 4px; }
+.msr-list-head span { font-weight:500; font-size:11.5px; margin-left:6px; }
+.msr-line { display:flex; align-items:center; gap:10px; padding:11px 2px; border-bottom:1px solid var(--line); min-height:52px; }
+.msr-line:last-child { border-bottom:none; }
+.msr-line.btn { width:100%; border:none; border-bottom:1px solid var(--line); background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.msr-line.btn:last-child { border-bottom:none; }
+.msr-line.today .msr-line-name { color:var(--primary-text); }
+.msr-line-main { flex:1; min-width:0; }
+.msr-line-name { font-size:15px; font-weight:600; color:var(--ink); }
+.msr-line-sub { font-size:12px; color:var(--ink-dim); margin-top:1px; }
+.msr-line-amt { font-size:15.5px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.msr-line.zero .msr-line-name, .msr-line.zero .msr-line-amt { color:var(--ink-dim); font-weight:500; }
+.msr-line.sub .msr-line-name { font-size:14px; }
+.msr-line.warn .msr-line-amt { color:var(--coral); }
+.msr-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; background:var(--slate); }
+.msr-dot.m-card { background:#0A66DC; } .msr-dot.m-cash { background:#1F9E8F; } .msr-dot.m-transfer { background:#7A3FA6; }
+.msr-dot.k-new { background:#1F7A36; } .msr-dot.k-renew { background:#0A66DC; } .msr-dot.k-col { background:#B26A00; }
+.msr-dot.k-tr { background:#8A8F9C; } .msr-dot.k-unpaid { background:var(--coral); } .msr-dot.k-plan { background:#7A3FA6; }
+.msr-wd { width:28px; height:28px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:var(--fill); font-size:13px; font-weight:700; color:var(--ink); }
+.msr-diff { font-size:14px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.msr-diff.up { color:#1F7A36; } .msr-diff.down { color:var(--coral); } .msr-diff.same { color:var(--ink-dim); }
+.msr-progress { height:10px; border-radius:999px; background:var(--fill); overflow:hidden; margin:10px 4px 6px; }
+.msr-progress span { display:block; height:100%; border-radius:999px; background:#0A66DC; }
+.msr-chips { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:10px 0 6px; }
+.msr-chips span { font-size:12.5px; color:var(--ink-dim); background:var(--fill); border-radius:999px; padding:5px 10px; }
+.msr-chips span b { color:var(--ink); }
+.msr-chips span.warn b { color:var(--coral); }
+.msr-section-title { font-size:17px; font-weight:800; margin:14px 2px 8px; letter-spacing:-0.02em; }
+.msr-more-btn { width:100%; min-height:46px; border:none; border-radius:var(--r-md); background:var(--fill); color:var(--primary-text); font:inherit; font-size:14.5px; font-weight:700; cursor:pointer; margin:0 0 14px; }
