@@ -1,0 +1,41 @@
+// 디자인 2단계(B안 iOS 글래스) 회귀 시험(파일 내용 검사, 가짜 데이터 없음).
+// - 메뉴: PC 위 메뉴의 화면 9개가 휴대폰 아래 탭 바(4개) + 더보기(5개)에 빠짐없이 들어 있는지.
+// - 휴대폰 탭 바가 창(시트)·예약 메뉴보다 아래층인지(창을 가리지 않게).
+// - 글꼴: 외부(구글) 글꼴을 첫 화면에서 기다리지 않고, 앱 안에 포함된 Pretendard 조각 글꼴을 쓰는지.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const read = (p: string) => readFileSync(root + p, "utf8");
+let fail = 0;
+const show = (label: string, ok: boolean, detail = "") => { if (!ok) fail++; console.log(ok ? "PASS" : "FAIL", label, detail); };
+
+const ptm = read("src/components/PTMemberManager.tsx");
+const navAt = ptm.indexOf('<div className="ptm-tabs ptm-mainnav">', ptm.indexOf('<div className="ptm-tabs ptm-mainnav">') + 1); // 두 번째 = 관리자 메뉴(첫 번째는 대리 레슨용)
+const nav = ptm.slice(navAt);
+const pcViews = [...nav.slice(0, nav.indexOf("</div>")).matchAll(/setView\("(\w+)"\)/g)].map((m) => m[1]);
+const ftab = ptm.slice(ptm.indexOf('<nav className="ptm-ftab"'), ptm.indexOf("</nav>"));
+const barViews = [...ftab.matchAll(/go\("(\w+)"\)/g)].map((m) => m[1]);
+const moreList = (ptm.match(/const moreViews = \[([^\]]*)\]/) || [])[1] || "";
+const moreViews = [...moreList.matchAll(/"(\w+)"/g)].map((m) => m[1]);
+const moreBox = ptm.slice(ptm.indexOf('className="ptm-ftab-more"'));
+const moreBtns = [...moreBox.slice(0, moreBox.indexOf("</div>")).matchAll(/go\("(\w+)"\)/g)].map((m) => m[1]);
+show("PC 메뉴 화면 9개", pcViews.length === 9, pcViews.join(","));
+show("휴대폰 탭 바 4개(스케줄·고객·판매·회계)", barViews.join(",") === "schedule,members,sale,accounting", barViews.join(","));
+show("더보기 버튼 = 더보기 목록", moreBtns.slice().sort().join() === moreViews.slice().sort().join(), moreBtns.join(","));
+const missing = pcViews.filter((v) => !barViews.includes(v) && !moreViews.includes(v));
+show("PC 메뉴의 모든 화면이 휴대폰에서도 갈 수 있다", missing.length === 0, missing.join(","));
+show("대리 레슨 모드에서는 아래 탭 바를 만들지 않는다", /\{!isDelegate && \(\(\) => \{\s*const moreViews/.test(ptm));
+
+const css = read("src/components/ptm.css");
+const z = (sel: string) => { const all = [...css.matchAll(new RegExp(`\\${sel}\\s*\\{[^}]*z-index:(\\d+)`, "g"))].map((m) => Number(m[1])); return all.length ? Math.max(...all) : NaN; };
+show("탭 바가 창(시트)보다 아래층", z(".ptm-ftab") < z(".ptm-overlay"), `${z(".ptm-ftab")} < ${z(".ptm-overlay")}`);
+show("탭 바가 예약 메뉴보다 아래층", z(".ptm-ftab") < z(".ptm-ctx-overlay"), `${z(".ptm-ftab")} < ${z(".ptm-ctx-overlay")}`);
+show("PC에서는 탭 바를 숨긴다", /\.ptm-ftab, \.ptm-ftab-more-back \{ display:none; \}/.test(css));
+show("외부 구글 글꼴을 불러오지 않는다", !/fonts\.googleapis\.com/.test(css));
+show("Oswald·Inter 이름이 남아 있지 않다", !/'Oswald'|'Inter'/.test(css));
+const layout = read("src/app/layout.tsx");
+show("앱 안에 포함된 Pretendard 조각 글꼴을 쓴다", /pretendard\/dist\/web\/variable\/pretendardvariable-dynamic-subset\.css/.test(layout));
+
+if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
+console.log("\n디자인 메뉴·글꼴 시험 통과");

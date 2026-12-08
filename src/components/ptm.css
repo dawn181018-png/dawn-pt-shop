@@ -1109,3 +1109,70 @@ body:has(.ptm-root) { background:#EEF2FA; }
 .ptm-field input, .ptm-field select, .ptm-field textarea, .ptm-search, .ptm-sort { border-color:transparent; background:var(--fill); border-radius:var(--r-sm); }
 .ptm-field input:focus, .ptm-field select:focus, .ptm-field textarea:focus { outline:none; background:#FFFFFF; box-shadow:0 0 0 2px rgba(10,102,220,0.45); }
 .ptm-search:focus-within { background:#FFFFFF; box-shadow:0 0 0 2px rgba(10,102,220,0.45); }
+
+/* ==================================================================================================
+   디자인 2단계 — 메뉴(PC 위쪽 알약 탭 / 휴대폰 아래 떠 있는 탭 바) + 스케줄 화면 (B안 iOS 글래스)
+   ================================================================================================== */
+.ptm-eyebrow { font-size:13px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--primary-text); }
+.ptm-title { font-weight:800; font-size:32px; letter-spacing:-0.02em; }
+.ptm-sync-btn { border-color:transparent; background:var(--fill); color:var(--ink-dim); height:28px; padding:0 10px; font-weight:600; }
+/* PC 메뉴: 가운데 떠 있는 알약 모양 */
+.ptm-tabs.ptm-mainnav { margin:14px auto 16px; padding:4px; gap:2px; border-radius:999px; border:1px solid rgba(255,255,255,0.75); background:var(--glass-bar); -webkit-backdrop-filter:var(--glass); backdrop-filter:var(--glass); box-shadow:0 10px 30px rgba(31,52,120,0.12); }
+.ptm-mainnav .ptm-tab { border-radius:999px; height:36px; padding:0 14px; color:var(--ink-dim); }
+.ptm-mainnav .ptm-tab.active { background:var(--amber); color:#FFFFFF; }
+/* 강사 필터 칩: 회색 칸, 고르면 진한 바탕 */
+.ptm-tf-chip { border-color:transparent; background:var(--fill); color:var(--ink); min-height:34px; padding:6px 13px; }
+.ptm-tf-chip.active { background:var(--ink); color:#FFFFFF; border-color:transparent; }
+.ptm-tf-chip .ptm-tdot.owner { border-color:#9aa3b2; }
+/* PC 주간 시간표 */
+.ptm-week-grid-wrap { border-color:transparent; border-radius:var(--r-md); box-shadow:var(--shadow-card); background:rgba(255,255,255,0.86); }
+.ptm-week-range { font-weight:700; font-size:17px; }
+.ptm-quick-add { border-radius:999px; padding:9px 16px; box-shadow:0 6px 16px rgba(10,102,220,0.22); }
+.ptm-block { border-radius:8px; }
+.ptm-block.done { background:rgba(175,82,222,0.14); border-color:rgba(122,63,166,0.55); }
+.ptm-block.done .ptm-block-time, .ptm-block.done .ptm-block-sub { color:#7A3FA6; }
+.ptm-block.done .ptm-block-name, .ptm-block.done .ptm-block-badge { color:#5E2C86; }
+.ptm-block.new-customer.done { background:rgba(52,199,89,0.16); }
+.ptm-block.new-customer.done .ptm-block-time, .ptm-block.new-customer.done .ptm-block-sub, .ptm-block.new-customer.done .ptm-block-name { color:#1F7A36; }
+/* 휴대폰 달력 + 오늘 시간표 카드 */
+.ptm-mcal { border-color:transparent; border-radius:var(--r-lg); background:rgba(255,255,255,0.86); box-shadow:var(--shadow-card); padding:8px 8px 4px; }
+.ptm-mcal-year { color:var(--primary-text); }
+.ptm-mcal-month { font-weight:800; letter-spacing:-0.02em; }
+.ptm-mcal-add { background:var(--amber); color:#FFFFFF; }
+.ptm-mcal-grid { border-top:none; }
+.ptm-mcal-head { font-weight:600; }
+.ptm-mcal-cell { border-top:none; }
+.ptm-mcal-cell.selected .ptm-mcal-num { box-shadow:none; background:var(--primary-weak); color:var(--primary-text); }
+.ptm-mcal-cell.today .ptm-mcal-num { background:var(--amber); color:#FFFFFF; box-shadow:none; }
+.ptm-mcal-cell.today.selected .ptm-mcal-num { box-shadow:0 0 0 2px #FFFFFF, 0 0 0 4px rgba(10,102,220,0.35); }
+.ptm-mcal-bar { background:#0A6CFF; opacity:0.85; }
+.ptm-mcal-dayhead { border-top:1px solid var(--line); color:var(--ink); }
+.ptm-mtl-scroll { border-top:none; }
+.ptm-mtl-hour { background:transparent; }
+.ptm-mtl-slot { border-top-color:rgba(60,60,67,0.08); }
+.ptm-mtl-slot.hour { border-top-color:rgba(60,60,67,0.14); }
+.ptm-mtl-item { border-radius:10px; background:rgba(10,108,255,0.10); border-left-color:#0A6CFF; box-shadow:0 1px 2px rgba(31,52,120,0.06); }
+.ptm-mtl-item.new-customer { background:rgba(52,199,89,0.16); border-left-color:var(--teal); }
+.ptm-mtl-item.misc { background:var(--fill); border-left-color:var(--slate); }
+.ptm-mtl-item.in-progress { outline-color:#0A6CFF; }
+.ptm-mtl-now span, .ptm-mtl-hour { background:transparent; }
+/* 휴대폰 아래 탭 바 — PC에서는 숨김 */
+.ptm-ftab, .ptm-ftab-more-back { display:none; }
+@media (max-width:640px) {
+  .ptm-title { font-size:26px; }
+  .ptm-tabs.ptm-mainnav { display:none; }
+  .ptm-root { padding-bottom:calc(104px + env(safe-area-inset-bottom)); }
+  .ptm-root.ptm-msched { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+  .ptm-root.ptm-msched .ptm-trainer-filter { margin-top:8px; }
+  .ptm-ftab { display:flex; position:fixed; z-index:200; left:12px; right:12px; bottom:calc(10px + env(safe-area-inset-bottom)); height:62px; padding:5px; gap:2px; border-radius:31px; background:var(--glass-bar); -webkit-backdrop-filter:blur(24px) saturate(190%); backdrop-filter:blur(24px) saturate(190%); border:1px solid rgba(255,255,255,0.75); box-shadow:0 10px 30px rgba(31,52,120,0.18); }
+  .ptm-ftab button { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:none; background:none; border-radius:26px; color:var(--ink-dim); font:inherit; font-size:11px; font-weight:600; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .ptm-ftab button.on { background:var(--primary-weak); color:var(--primary-text); }
+  .ptm-ftab-more-back { display:block; position:fixed; inset:0; z-index:199; background:rgba(15,20,35,0.18); }
+  .ptm-ftab-more { position:absolute; right:12px; bottom:calc(82px + env(safe-area-inset-bottom)); width:min(240px, calc(100vw - 24px)); padding:6px; border-radius:20px; background:rgba(255,255,255,0.94); -webkit-backdrop-filter:blur(24px) saturate(190%); backdrop-filter:blur(24px) saturate(190%); box-shadow:var(--shadow-pop); display:flex; flex-direction:column; }
+  .ptm-ftab-more button { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 14px; border:none; background:none; border-radius:14px; font:inherit; font-size:15px; font-weight:600; color:var(--ink); text-align:left; cursor:pointer; }
+  .ptm-ftab-more button.on { background:var(--primary-weak); color:var(--primary-text); }
+}
+/* "투명 효과 줄이기"를 켠 기기: 유리 효과 대신 불투명한 흰 바탕 */
+@media (prefers-reduced-transparency: reduce) {
+  .ptm-tabs.ptm-mainnav, .ptm-ftab, .ptm-ftab-more, .ptm-mcal, .ptm-week-grid-wrap { background:#FFFFFF; -webkit-backdrop-filter:none; backdrop-filter:none; }
+}

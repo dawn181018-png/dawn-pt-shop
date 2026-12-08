@@ -8,7 +8,7 @@ import {
   Plus, Search, Phone, Trash2, Pencil, X, Minus,
   CalendarClock, Check, UserX, Ban, Moon, ChevronLeft, ChevronRight, Users, CalendarDays,
   Wallet, Settings2, Tag, Receipt, TrendingUp, Target, ShoppingBag, ArrowRightLeft, CircleX, Forward, Undo2, UserCog, Archive, ArchiveRestore,
-  ChevronDown, ChevronUp,
+  ChevronDown, ChevronUp, Ellipsis,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
 import * as db from "@/lib/db";
@@ -326,6 +326,8 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 오해하기 쉽다. 실패 사실을 화면 위에 계속 띄워두고 새로고침을 안내한다(2초 뒤 사라지는 알림 대신).
   const [loadError, setLoadError] = useState(false);
   const [view, setView] = useState("schedule");
+  // 휴대폰 아래 탭 바의 "더보기" 메뉴 열림 여부(화면 표시만, 데이터와 무관)
+  const [moreOpen, setMoreOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState("urgent");
   const [quickFilter, setQuickFilter] = useState<string | null>(null); // remain5 | remain10 | inactive10 | inactive20 | dormant | urgent | unpaid | null
@@ -2820,11 +2822,11 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         </div>
       )}
       {isDelegate ? (
-        <div className="ptm-tabs">
+        <div className="ptm-tabs ptm-mainnav">
           <button className="ptm-tab active"><CalendarDays size={15} /> 스케줄</button>
         </div>
       ) : (
-      <div className="ptm-tabs">
+      <div className="ptm-tabs ptm-mainnav">
         <button className={`ptm-tab ${view === "schedule" ? "active" : ""}`} onClick={() => setView("schedule")}><CalendarDays size={15} /> 스케줄</button>
         <button className={`ptm-tab ${view === "members" ? "active" : ""}`} onClick={() => setView("members")}><Users size={15} /> 고객관리</button>
         <button className={`ptm-tab ${view === "catalog" ? "active" : ""}`} onClick={() => setView("catalog")}><Tag size={15} /> 이용권 관리</button>
@@ -2836,6 +2838,33 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         <button className={`ptm-tab ${view === "delegation" ? "active" : ""}`} onClick={() => setView("delegation")}><UserCog size={15} /> 대리 레슨</button>
       </div>
       )}
+      {/* 휴대폰 전용: 화면 아래 떠 있는 탭 바(자주 쓰는 4개 + 더보기). PC에서는 CSS로 숨김 */}
+      {!isDelegate && (() => {
+        const moreViews = ["catalog", "forecast", "stats", "payroll", "delegation"];
+        const go = (v: string) => { setView(v); setMoreOpen(false); };
+        return (
+          <>
+            <nav className="ptm-ftab" aria-label="메뉴">
+              <button type="button" className={view === "schedule" ? "on" : ""} onClick={() => go("schedule")}><CalendarDays size={21} /><span>스케줄</span></button>
+              <button type="button" className={view === "members" ? "on" : ""} onClick={() => go("members")}><Users size={21} /><span>고객</span></button>
+              <button type="button" className={view === "sale" ? "on" : ""} onClick={() => go("sale")}><ShoppingBag size={21} /><span>판매</span></button>
+              <button type="button" className={view === "accounting" ? "on" : ""} onClick={() => go("accounting")}><Receipt size={21} /><span>회계</span></button>
+              <button type="button" className={moreViews.includes(view) || moreOpen ? "on" : ""} onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen}><Ellipsis size={21} /><span>더보기</span></button>
+            </nav>
+            {moreOpen && (
+              <div className="ptm-ftab-more-back" onClick={() => setMoreOpen(false)}>
+                <div className="ptm-ftab-more" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className={view === "catalog" ? "on" : ""} onClick={() => go("catalog")}><Tag size={18} /> 이용권 관리</button>
+                  <button type="button" className={view === "forecast" ? "on" : ""} onClick={() => go("forecast")}><Target size={18} /> 매출 계획</button>
+                  <button type="button" className={view === "stats" ? "on" : ""} onClick={() => go("stats")}><TrendingUp size={18} /> 통계분석</button>
+                  <button type="button" className={view === "payroll" ? "on" : ""} onClick={() => go("payroll")}><Wallet size={18} /> 페이롤</button>
+                  <button type="button" className={view === "delegation" ? "on" : ""} onClick={() => go("delegation")}><UserCog size={18} /> 대리 레슨</button>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* 스케줄 보기: 전체 / 강사별(관리자 화면, 대리 트레이너가 있을 때만) */}
       {view === "schedule" && !isDelegate && trainerOpts.length > 1 && (
