@@ -2064,7 +2064,9 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   const [dragResId, setDragResId] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [gridHover, setGridHover] = useState<{ x: number; y: number; date: string; time: string } | null>(null);
-  const moveReservation = async (resId: string, newDate: string, newTime: string) => {
+  // skipTrainerCheck: 스케줄 명령 입력창에서 부를 때만 켠다 — 겹침 건수는 확인 카드에서 이미 보여줬으므로
+  // "그래도 등록할까요?" 창을 다시 띄우지 않는다(겹침으로 막지 않음). 저장 방식은 드래그 이동과 똑같다.
+  const moveReservation = async (resId: string, newDate: string, newTime: string, opts: { skipTrainerCheck?: boolean } = {}) => {
     if (isBusyId(resId)) return;
     if (isDelegate) {
       const r = reservations.find((x) => x.id === resId);
@@ -2076,7 +2078,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     }
     try {
       const moving = reservations.find((x) => x.id === resId);
-      if (moving && !(await confirmTrainerFree([{ date: newDate, time: newTime, duration: moving.duration || 50 }], trainerOfRes(moving), new Set([resId])))) return;
+      if (moving && !opts.skipTrainerCheck && !(await confirmTrainerFree([{ date: newDate, time: newTime, duration: moving.duration || 50 }], trainerOfRes(moving), new Set([resId])))) return;
       const updated = await db.updateReservation(resId, { date: newDate, time: newTime });
       setReservations((prev) => prev.map((r) => (r.id === resId ? updated : r)));
       flash("예약 일정이 변경됨");
