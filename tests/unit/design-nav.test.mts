@@ -42,5 +42,13 @@ const payCards = ptm.slice(ptm.indexOf('<div className="pay-cards">'), ptm.index
 show("휴대폰 결제 내역은 카드로", /\{isMobileSchedule \? \(\s*\/\/[^\n]*\n\s*<div className="pay-cards">/.test(ptm));
 show("카드를 누르면 기존 수정 창(잔금/판매)", /openCollectionEdit\(r\.collection\) : openPayEdit\(r\)/.test(payCards) && /setPayHistoryRow\(r\)/.test(payCards) && /setReceiptView/.test(payCards));
 
+// 휴대폰 스케줄 달력 납작하게(2026-12-09): 날짜 줄 간격을 줄여 시간표가 더 보이게 — 휴대폰 폭에서만, 막대는 숫자 바로 아래
+const cssAll = read("src/components/ptm.css");
+const calAt = cssAll.lastIndexOf("달력을 위아래로 납작하게");
+const cal = calAt > 0 ? cssAll.slice(calAt, cssAll.indexOf("\n}\n", calAt)) : "";
+show("휴대폰 달력 압축 규칙이 있음", calAt > 0);
+show("휴대폰 폭에서만 적용", /@media \(max-width: 640px\)/.test(cal) && /\.ptm-root\.ptm-msched \.ptm-mcal-cell \{[^}]*height:20px/.test(cal));
+show("날짜 줄 사이 간격(막대가 위 날짜에 붙어 보이게)", /\.ptm-mcal-grid \{ row-gap:4px; \}/.test(cal));
+
 if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
 console.log("\n디자인 메뉴·글꼴 시험 통과");

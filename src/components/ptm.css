@@ -1309,3 +1309,21 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .ptm-toolbar.ptm-acct-filters .ptm-sort { width:100%; min-width:0; }
   .ptm-toolbar.ptm-acct-filters .ptm-acct-check { min-height:40px; }
 }
+
+/* 휴대폰 스케줄: 달력을 위아래로 납작하게(날짜 줄 간격 30→24px) 줄여 아래 시간표가 더 많이 보이게 한다(2026-12-09 사장님 요청).
+   예약 표시 막대는 숫자 바로 아래 2px로, 위 제목줄·요일줄도 조금씩 낮춘다. PC는 그대로. */
+@media (max-width: 640px) {
+  .ptm-root.ptm-msched .ptm-mcal { padding:6px 8px 2px; }
+  .ptm-root.ptm-msched .ptm-mcal-top { padding:0 4px 2px; }
+  .ptm-root.ptm-msched .ptm-mcal-month { font-size:17px; }
+  .ptm-root.ptm-msched .ptm-mcal-actions .ptm-nav-btn { width:32px; height:28px; }
+  .ptm-root.ptm-msched .ptm-mcal-actions .ptm-nav-today { height:28px; padding:0 10px; }
+  .ptm-root.ptm-msched .ptm-mcal-head { font-size:9.5px; padding:0; line-height:12px; }
+  .ptm-root.ptm-msched .ptm-mcal-grid { row-gap:4px; }
+  .ptm-root.ptm-msched .ptm-mcal-cell { position:relative; min-height:0; height:20px; padding:0; gap:0; justify-content:flex-start; }
+  .ptm-root.ptm-msched .ptm-mcal-num { width:18px; height:18px; font-size:12.5px; }
+  .ptm-root.ptm-msched .ptm-mcal-bar { position:absolute; bottom:0; height:2px; }
+  .ptm-root.ptm-msched .ptm-mcal-bar.dot { width:3px; height:3px; }
+  .ptm-root.ptm-msched .ptm-mcal-cell.today.selected .ptm-mcal-num { box-shadow:0 0 0 1.5px #FFFFFF, 0 0 0 3px rgba(10,102,220,0.35); }
+  .ptm-root.ptm-msched .ptm-mcal-dayhead { padding:3px 4px 2px; }
+}
