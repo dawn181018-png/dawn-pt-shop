@@ -269,6 +269,12 @@ ${fontCss}
 .form .row{gap:14px}.fl{width:70px;font-weight:600;flex-shrink:0}.fv{color:var(--inkDim)}
 .phone .login{width:100%;padding:0 6px}
 ${t.code === "C" ? ".chip.on{background:#fff;color:#000}.sigpad{border-color:#38383A}" : ""}
+${t.final ? `/* 최종: 글자 많은 카드는 흐림 없이(가볍고 또렷), 유리 느낌은 메뉴 막대·숫자 카드만 */
+.group,.sumrow div{backdrop-filter:none;-webkit-backdrop-filter:none}
+.kpi{background:rgba(255,255,255,.66)}
+/* 보이는 모양은 그대로, 눌리는 범위만 44px로 넓힘 */
+.chip,.ib,.pillbtn,.tbtn,.mc,.seg span{position:relative}.chip::after,.ib::after,.pillbtn::after,.tbtn::after,.mc::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+@media (prefers-reduced-transparency: reduce){.group,.kpi,.sumrow div,.tabbar,.ftab,.pseg,.pmodal .sheetbar{background:#FFFFFF;backdrop-filter:none;-webkit-backdrop-filter:none}}` : ""}
 @media (max-width:700px){.doc{padding:16px 10px}.phone{transform:scale(.82);transform-origin:top left;margin:0 -60px -150px 0}}
 `;
 
