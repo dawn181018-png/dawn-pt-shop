@@ -56,5 +56,14 @@ show("명령 칸에 X 버튼(글자 있을 때만)", /\{text && \(\s*<button typ
 show("X 누르면 글자·안내 지우고 다시 입력", /const clearText = \(\) => \{ setText\(""\); setMsg\(null\); inputRef\.current\?\.focus\(\); \};/.test(scb));
 show("X 자리만큼 글자 칸 오른쪽 여백", /\.scb-input \{[^}]*padding:0 40px 0 12px/.test(cssAll) && /\.scb-clear \{[^}]*width:36px; height:36px/.test(cssAll));
 
+// 페이롤(2026-12-09): 관리자 화면에서만, 규칙 안내 글, 숫자 카드 2열(휴대폰), 빈 달 안내, 비율 변경 전 확인 창
+const pr = read("src/components/PayrollView.tsx");
+show("페이롤은 관리자 화면에서만", /\{view === "payroll" && !isDelegate && \(\s*<PayrollView/.test(ptm));
+show("대리 메뉴에 페이롤 없음", !/setView\("payroll"\)/.test(ptm.slice(ptm.indexOf('<div className="ptm-tabs ptm-mainnav">'), ptm.indexOf('<div className="ptm-tabs ptm-mainnav">', ptm.indexOf('<div className="ptm-tabs ptm-mainnav">') + 1))));
+show("규칙 안내(완료 기준·NO SHOW 별도)", pr.includes("완료 처리된 레슨 기준") && pr.includes("NO SHOW는 금액에 넣지 않고 따로 표시"));
+show("빈 달 안내", pr.includes("해당 월에 완료된 레슨이 없습니다"));
+show("비율 변경 전 확인 창", /setConfirm\(\{ key: edit\.key, pct, from: edit\.from \}\)/.test(pr) && pr.includes("그 전 달 급여는 그대로예요"));
+show("휴대폰 숫자 카드 2열", /@media \(max-width: 640px\) \{\s*\.pr-cards \{ grid-template-columns:repeat\(2, minmax\(0, 1fr\)\)/.test(cssAll));
+
 if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
 console.log("\n디자인 메뉴·글꼴 시험 통과");

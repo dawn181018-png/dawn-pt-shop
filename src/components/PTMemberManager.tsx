@@ -7,7 +7,7 @@ import { Fragment, useState, useEffect, useMemo, useRef, useSyncExternalStore } 
 import {
   Plus, Search, Phone, Trash2, Pencil, X, Minus,
   CalendarClock, Check, UserX, Ban, Moon, ChevronLeft, ChevronRight, Users, CalendarDays,
-  Wallet, Settings2, Tag, Receipt, TrendingUp, Target, ShoppingBag, ArrowRightLeft, CircleX, Forward, Undo2, UserCog, Archive, ArchiveRestore,
+  Wallet, Tag, Receipt, TrendingUp, Target, ShoppingBag, ArrowRightLeft, CircleX, Forward, Undo2, UserCog, Archive, ArchiveRestore,
   ChevronDown, ChevronUp, Ellipsis,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
@@ -50,6 +50,8 @@ import {
 import { proxyCompleteWithSignature } from "@/app/proxy/actions";
 import { buildPaymentRows, summarizePayments, dailyTotals, firstPurchaseMap, collectedByProduct, paidOf, paidTotalOf, unpaidOf, monthRange, type PaymentRow } from "@/lib/accounting";
 import "./ptm.css";
+import PayrollView from "./PayrollView";
+import type { PayrollRate } from "@/lib/payroll";
 import DawnSplash from "./DawnSplash";
 
 function SignatureThumb({ path }: { path?: string | null }) {
@@ -408,10 +410,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   const [walkInPhone, setWalkInPhone] = useState("");
 
   const now = new Date();
-  const [payYear, setPayYear] = useState(now.getFullYear());
-  const [payMonth, setPayMonth] = useState(now.getMonth() + 1);
   const [settings, setSettings] = useState<PayrollFormData>(defaultSettings);
-  const [showSettings, setShowSettings] = useState(false);
 
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [showCatalogForm, setShowCatalogForm] = useState(false);
@@ -1271,7 +1270,27 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   const [statsShowDetail, setStatsShowDetail] = useState(false);
   const [statsSubTab, setStatsSubTab] = useState<"sales" | "unit">("sales"); // 통계분석 안: 매출 통계 / PT 단가 분석(조회 전용) // 고객 상세 > 서명 탭: 서명 시트(기본) / 예전 목록
   const statusLogMap = useMemo(() => latestStatusLogs(statusLogs), [statusLogs]);
-  const needStatusLogs = !isDelegate && ((view === "delegation" && delegationSubTab === "settle") || (!!customerDetailId && customerDetailTab === "signatures"));
+  // 페이롤 수업료 비율 이력(관리자 전용). null = 표가 아직 없음(DB 변경 파일 실행 전) → 기본 비율(대표 100%)로만 보여 준다.
+  const [payrollRates, setPayrollRates] = useState<PayrollRate[] | null>([]);
+  useEffect(() => {
+    if (isDelegate || view !== "payroll") return;
+    db.listPayrollRates().then(setPayrollRates).catch(() => flash("수업료 비율을 불러오지 못했어요. 기본 비율로 보여드려요"));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 페이롤 화면을 열 때마다 새로 읽는다
+  }, [view, isDelegate]);
+  const savePayrollRate = async (trainerKey: string, ratePct: number, effectiveMonth: string): Promise<boolean> => {
+    try {
+      const row = await db.insertPayrollRate({ trainerKey, ratePct, effectiveMonth });
+      setPayrollRates((cur) => [...(cur || []), row]);
+      flash(`수업료 비율 ${ratePct}% 저장됨 · ${Number(effectiveMonth.slice(5, 7))}월부터 적용`);
+      return true;
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "저장 실패, 다시 시도해주세요", 3500);
+      return false;
+    }
+  };
+  const payrollCustomerNames = useMemo(() => new Map([...customers, ...archivedCustomers].map((c) => [c.id, c.name])), [customers, archivedCustomers]);
+  const payrollOpenableIds = useMemo(() => new Set(customers.map((c) => c.id)), [customers]);
+  const needStatusLogs = !isDelegate && (view === "payroll" || (view === "delegation" && delegationSubTab === "settle") || (!!customerDetailId && customerDetailTab === "signatures"));
   useEffect(() => {
     if (!needStatusLogs) return;
     db.listReservationStatusLogs().then(setStatusLogs).catch(() => {});
@@ -2525,19 +2544,6 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     const noshow = allReservations.filter((r) => r.status === "noshow" && r.date.startsWith(key));
     return { revenue: done.reduce((sum, r) => sum + (r.unitPrice || 0), 0), sessionCount: done.length, noshowCount: noshow.length, done };
   };
-  const payrollNow = useMemo(() => revenueForMonth(payYear, payMonth), [allReservations, payYear, payMonth]);
-  const payrollCalc = useMemo(() => {
-    const commission = Math.round(payrollNow.revenue * (Number(settings.commissionRate) / 100));
-    const gross = Number(settings.baseSalary) + commission;
-    const deduction = Math.round(gross * (Number(settings.deductionRate) / 100));
-    return { commission, gross, deduction, net: gross - deduction };
-  }, [payrollNow, settings]);
-  const trend6 = useMemo(() => {
-    const arr = [];
-    for (let i = 5; i >= 0; i--) { const { y, m } = shiftMonth(payYear, payMonth, -i); const r = revenueForMonth(y, m); arr.push({ label: `${m}월`, 매출: r.revenue, 세션수: r.sessionCount }); }
-    return arr;
-  }, [allReservations, payYear, payMonth]);
-  const monthDetailRows = useMemo(() => [...payrollNow.done].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)), [payrollNow]);
 
   // ---- 통계분석 ----
   // 고객별 "첫 상품"의 등록시각을 미리 구해두면, 그 시각과 같은 상품은 신규 등록, 다르면 재등록으로
@@ -4010,73 +4016,21 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         />
       )}
 
-      {view === "payroll" && (
-        <>
-          <div className="ptm-week-toolbar">
-            <div className="ptm-week-nav">
-              <button className="ptm-nav-btn" onClick={() => { const { y, m } = shiftMonth(payYear, payMonth, -1); setPayYear(y); setPayMonth(m); }}><ChevronLeft size={16} /></button>
-              <span className="ptm-week-range">{payYear}년 {payMonth}월</span>
-              <button className="ptm-nav-btn" onClick={() => { const { y, m } = shiftMonth(payYear, payMonth, 1); setPayYear(y); setPayMonth(m); }}><ChevronRight size={16} /></button>
-              <button className="ptm-nav-today" onClick={() => { setPayYear(now.getFullYear()); setPayMonth(now.getMonth() + 1); }}>이번달</button>
-            </div>
-            <button className="ptm-quick-add" onClick={() => setShowSettings(true)}><Settings2 size={16} /> 급여 설정</button>
-          </div>
-
-          <div className="ptm-pay-hero">
-            <div className="ptm-pay-hero-label">{payYear}년 {payMonth}월 예상 지급액</div>
-            <div className="ptm-pay-hero-num">{payrollCalc.net.toLocaleString()}원</div>
-            <div className="ptm-pay-hero-sub">완료 세션 {payrollNow.sessionCount}건 · 노쇼 {payrollNow.noshowCount}건 · 세션 매출 {payrollNow.revenue.toLocaleString()}원</div>
-          </div>
-
-          <div className="ptm-pay-grid">
-            <div className="ptm-pay-card"><div className="ptm-pay-card-label">기본급</div><div className="ptm-pay-card-num">{Number(settings.baseSalary).toLocaleString()}원</div></div>
-            <div className="ptm-pay-card"><div className="ptm-pay-card-label">세션 수당 ({settings.commissionRate}%)</div><div className="ptm-pay-card-num">{payrollCalc.commission.toLocaleString()}원</div></div>
-            <div className="ptm-pay-card"><div className="ptm-pay-card-label">공제액 ({settings.deductionRate}%)</div><div className="ptm-pay-card-num" style={{ color: "var(--coral)" }}>-{payrollCalc.deduction.toLocaleString()}원</div></div>
-            <div className="ptm-pay-card"><div className="ptm-pay-card-label">세전 합계</div><div className="ptm-pay-card-num">{payrollCalc.gross.toLocaleString()}원</div></div>
-          </div>
-
-          <div className="ptm-charts">
-            <div className="ptm-chart-card">
-              <div className="ptm-chart-title">최근 6개월 세션 매출 추이</div>
-              <ResponsiveContainer width="100%" height={180}>
-                <BarChart data={trend6}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e6ee" vertical={false} />
-                  <XAxis dataKey="label" stroke="#8a94a6" fontSize={11} />
-                  <YAxis stroke="#8a94a6" fontSize={11} width={52} tickFormatter={fmtWonShort} />
-                  <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #dde3ee", borderRadius: 8, color: "#1f2937" }} formatter={(v) => Number(v ?? 0).toLocaleString() + "원"} />
-                  <Bar dataKey="매출" fill="#3b6fe0" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="ptm-chart-card">
-              <div className="ptm-chart-title">최근 6개월 완료 세션 수</div>
-              <ResponsiveContainer width="100%" height={180}>
-                <BarChart data={trend6}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e6ee" vertical={false} />
-                  <XAxis dataKey="label" stroke="#8a94a6" fontSize={11} />
-                  <YAxis stroke="#8a94a6" fontSize={11} width={30} />
-                  <Tooltip contentStyle={{ background: "#ffffff", border: "1px solid #dde3ee", borderRadius: 8, color: "#1f2937" }} formatter={(v) => v + "건"} />
-                  <Bar dataKey="세션수" fill="#1aa35a" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="ptm-table-wrap">
-            {monthDetailRows.length === 0 ? (
-              <div className="ptm-table-empty">이 달에 완료된 세션이 없어요</div>
-            ) : (
-              <table className="ptm-table">
-                <thead><tr><th>일자</th><th>시간</th><th>고객명</th><th>상품명</th><th>세션 단가</th></tr></thead>
-                <tbody>
-                  {monthDetailRows.map((r) => (
-                    <tr key={r.id}><td>{koDate(r.date)}</td><td>{r.time}</td><td>{r.customerName}</td><td>{r.productName}</td><td>{(r.unitPrice || 0).toLocaleString()}원</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </>
+      {view === "payroll" && !isDelegate && (
+        <PayrollView
+          reservations={allReservations}
+          customerNames={payrollCustomerNames}
+          openableCustomerIds={payrollOpenableIds}
+          trainers={trainerOpts.map((t) => ({ key: t.key, name: t.name }))}
+          delegationEmailById={delegEmailById}
+          firstDay={firstDelegationDay(delegations)}
+          statusLogs={statusLogMap}
+          rates={payrollRates}
+          deductionRate={Number(settings.deductionRate) || 0}
+          onSaveRate={savePayrollRate}
+          onOpenCustomer={(id) => { setCustomerDetailId(id); setCustomerDetailTab("home"); }}
+          onOpenSettlement={() => { setView("delegation"); setDelegationSubTab("settle"); }}
+        />
       )}
 
       {customerDetailId && (() => {
@@ -5056,42 +5010,6 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         </div>
       )}
 
-      {showSettings && (
-        <div className="ptm-overlay" onClick={() => setShowSettings(false)}>
-          <div className="ptm-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="ptm-sheet-head">
-              <span className="ptm-sheet-title">급여 설정</span>
-              <button className="ptm-icon-btn" onClick={() => setShowSettings(false)}><X size={16} /></button>
-            </div>
-            <div className="ptm-field"><label>기본급 (원)</label>
-              <input type="text" inputMode="numeric" onFocus={(e) => e.target.select()} value={fmtNum(settings.baseSalary)} onChange={(e) => setSettings({ ...settings, baseSalary: parseNum(e.target.value) })} />
-            </div>
-            <div className="ptm-field"><label>세션 수당 비율 (완료된 세션 매출의 %)</label>
-              <input type="number" onFocus={(e) => e.target.select()} value={settings.commissionRate} onChange={(e) => setSettings({ ...settings, commissionRate: e.target.value })} />
-            </div>
-            <div className="ptm-field"><label>공제율 (%)</label>
-              <input type="number" onFocus={(e) => e.target.select()} step="0.1" value={settings.deductionRate} onChange={(e) => setSettings({ ...settings, deductionRate: e.target.value })} />
-            </div>
-            <button
-              className="ptm-save-btn"
-              onClick={async () => {
-                try {
-                  const saved = await db.upsertSettings({
-                    baseSalary: Number(settings.baseSalary) || 0,
-                    commissionRate: Number(settings.commissionRate) || 0,
-                    deductionRate: Number(settings.deductionRate) || 0,
-                  });
-                  setSettings({ ...defaultSettings, ...saved });
-                  setShowSettings(false);
-                  flash("급여 설정 저장됨");
-                } catch { flash("저장 실패, 다시 시도해주세요"); }
-              }}
-            >
-              저장
-            </button>
-          </div>
-        </div>
-      )}
 
       {ctxMenu && (() => {
         const r = ctxMenu.reservation;

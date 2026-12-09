@@ -1332,3 +1332,72 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .ptm-root.ptm-msched .ptm-mcal-cell.today.selected .ptm-mcal-num { box-shadow:0 0 0 1.5px #FFFFFF, 0 0 0 3px rgba(10,102,220,0.35); }
   .ptm-root.ptm-msched .ptm-mcal-dayhead { padding:3px 4px 2px; }
 }
+
+/* ---------- 페이롤(급여 요약, 2026-12-09) — 숫자 카드 2열, 고객별 한 줄 요약, 좌우 스크롤 없음 ---------- */
+.pr { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.pr-top { display:flex; align-items:center; gap:8px; }
+.pr-month { font-size:18px; font-weight:800; letter-spacing:-0.02em; min-width:110px; text-align:center; }
+.pr-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.pr-chips button { min-height:34px; padding:0 13px; border:none; border-radius:999px; background:var(--fill); font:inherit; font-size:13.5px; font-weight:600; color:var(--ink); cursor:pointer; }
+.pr-chips button.on { background:var(--ink); color:#FFFFFF; }
+.pr-note, .pr-warn { font-size:12.5px; line-height:1.5; padding:9px 12px; border-radius:12px; background:var(--primary-weak); color:var(--primary-text); }
+.pr-warn { background:rgba(255,159,10,0.14); color:#7A4A00; }
+.pr-warn-text { color:#B45309; font-weight:600; }
+.pr-link { border:none; background:none; padding:0; font:inherit; font-size:12.5px; font-weight:700; color:var(--primary-text); cursor:pointer; }
+.pr-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
+.pr-card { background:#FFFFFF; border-radius:var(--r-lg); box-shadow:var(--shadow-card); padding:14px 14px 12px; min-width:0; }
+.pr-card-wide { grid-column:span 2; }
+.pr-card-label { font-size:12.5px; font-weight:600; color:var(--ink-dim); }
+.pr-card-num { font-size:26px; font-weight:800; letter-spacing:-0.02em; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-card-num small { font-size:14px; font-weight:700; margin-left:2px; }
+.pr-card-sub { font-size:11.5px; color:var(--ink-dim); margin-top:4px; line-height:1.45; word-break:keep-all; }
+.pr-diff { font-size:12px; font-weight:700; margin-top:2px; }
+.pr-diff.up, .pr-row-diff.up { color:var(--teal); }
+.pr-diff.down, .pr-row-diff.down { color:var(--coral); }
+.pr-diff.same, .pr-row-diff.same { color:var(--ink-dim); }
+.pr-sec { background:#FFFFFF; border-radius:var(--r-lg); box-shadow:var(--shadow-card); padding:14px; min-width:0; }
+.pr-sec-title { font-size:15px; font-weight:800; margin-bottom:10px; }
+.pr-sec-title small { font-size:11.5px; font-weight:500; color:var(--ink-dim); margin-left:4px; }
+.pr-trend { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:6px; }
+.pr-tcol { display:flex; flex-direction:column; align-items:center; gap:2px; border:none; background:none; padding:4px 0; border-radius:10px; font:inherit; cursor:pointer; min-width:0; }
+.pr-tcol.on { background:var(--primary-weak); }
+.pr-tbars { display:flex; align-items:flex-end; gap:3px; height:70px; }
+.pr-tbar { width:10px; min-height:2px; border-radius:3px 3px 0 0; }
+.pr-tbar.count, .pr-legend .count { background:#0A6CFF; }
+.pr-tbar.pay, .pr-legend .pay { background:#34C759; }
+.pr-tlabel { font-size:12px; font-weight:700; color:var(--ink); }
+.pr-tval { font-size:11px; color:var(--ink-dim); white-space:nowrap; }
+.pr-tval.pay { color:#1F7A36; }
+.pr-legend { display:flex; align-items:center; gap:4px; font-size:11.5px; color:var(--ink-dim); margin-top:6px; }
+.pr-legend span { display:inline-block; width:9px; height:9px; border-radius:2px; margin-left:6px; }
+.pr-search { display:flex; align-items:center; gap:6px; background:var(--fill); border-radius:12px; padding:0 10px; height:40px; color:var(--ink-dim); margin-bottom:8px; }
+.pr-search input { flex:1; min-width:0; border:none; background:none; font:inherit; font-size:16px; color:var(--ink); outline:none; }
+.pr-search button { border:none; background:none; color:var(--ink-dim); cursor:pointer; display:flex; padding:4px; }
+.pr-list { display:flex; flex-direction:column; }
+.pr-row { display:grid; grid-template-columns:minmax(0, 1fr) 48px 44px 104px; align-items:center; gap:10px; padding:11px 4px; border:none; border-bottom:1px solid var(--line); background:none; font:inherit; color:var(--ink); text-align:left; cursor:pointer; min-width:0; }
+.pr-row:last-child { border-bottom:none; }
+.pr-row:disabled { cursor:default; opacity:0.7; }
+.pr-row-name { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-row-name small { font-size:11px; font-weight:500; color:var(--ink-dim); }
+.pr-row-count { font-size:14.5px; font-weight:700; text-align:right; }
+.pr-row-diff { font-size:12.5px; font-weight:700; text-align:right; }
+.pr-row-pay { font-size:14px; font-weight:600; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-empty { text-align:center; color:var(--ink-dim); font-size:14px; padding:24px 0; }
+.pr-small { font-size:12px; color:var(--ink-dim); margin-top:8px; }
+.pr-rates { display:flex; flex-direction:column; gap:8px; }
+.pr-rate { border-radius:12px; background:var(--fill); padding:10px 12px; }
+.pr-rate-head { display:flex; align-items:center; gap:10px; }
+.pr-rate-name { flex:1; min-width:0; font-weight:700; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pr-rate-val { font-weight:800; font-size:15px; }
+.pr-rate-form { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:flex-end; }
+.pr-rate-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--ink-dim); flex:1 1 120px; min-width:0; }
+.pr-rate-form input { height:40px; border:none; border-radius:10px; background:#FFFFFF; padding:0 10px; font:inherit; font-size:16px; color:var(--ink); min-width:0; width:100%; box-sizing:border-box; }
+.pr-rate-btns { display:flex; gap:8px; justify-content:flex-end; flex:1 1 100%; }
+.pr-rate-btns .ptm-save-btn { width:auto; margin:0; padding:0 18px; }
+.pr-rules { font-size:11.5px; line-height:1.6; color:var(--ink-dim); word-break:keep-all; padding:0 4px; }
+.pr-confirm { font-size:14.5px; line-height:1.6; margin:4px 0 14px; word-break:keep-all; }
+@media (max-width: 640px) {
+  .pr-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .pr-card-num { font-size:22px; }
+  .pr-row { grid-template-columns:minmax(0, 1fr) 40px 34px 92px; gap:6px; }
+}

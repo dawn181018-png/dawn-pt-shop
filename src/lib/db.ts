@@ -4,6 +4,7 @@ import type { DelegateSettlementRecord, ReservationStatusLog, SettlementAction, 
 import type { ReservationCancelLog } from "@/lib/cancelLogs";
 import type { SignatureAdminEntry } from "@/lib/adminSignature";
 import type { Customer, Product, Reservation, CatalogItem, PayrollSettings, RenewalForecast, ContractSignature, PaymentEditLog, PaymentReceipt, PaymentCollection, PassTransfer, TransferRecipientInput, PendingSale, LessonDelegation, ReservationSeries } from "@/lib/types";
+import type { PayrollRate } from "@/lib/payroll";
 
 const supabase = createClient();
 
@@ -535,6 +536,31 @@ export async function insertDelegateSettlement(data: {
     throw new Error(error.message);
   }
   return mapSettlement(row as Record<string, unknown>);
+}
+
+// ---------- payroll_rates (페이롤 수업료 비율 이력, 추가만 가능 — 2026-12-09) ----------
+// 표가 아직 없으면(SQL 실행 전) null — 화면은 기본 비율(대표 100%)로 보여 주고 저장 버튼 대신 안내를 띄운다.
+export async function listPayrollRates(): Promise<PayrollRate[] | null> {
+  const { data, error } = await supabase.from("payroll_rates").select("trainer_key, rate_pct, effective_month, created_at").order("created_at", { ascending: true });
+  if (error) {
+    if (["PGRST205", "42P01"].includes(error.code || "")) return null;
+    throw new Error(error.message);
+  }
+  return (data || []).map((r) => ({ trainerKey: String(r.trainer_key), ratePct: Number(r.rate_pct) || 0, effectiveMonth: String(r.effective_month), createdAt: String(r.created_at) }));
+}
+export async function insertPayrollRate(data: { trainerKey: string; ratePct: number; effectiveMonth: string }): Promise<PayrollRate> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("로그인이 필요합니다");
+  const { data: row, error } = await supabase.from("payroll_rates").insert({
+    owner_id: user.id, created_by: user.id, trainer_key: data.trainerKey, rate_pct: data.ratePct, effective_month: data.effectiveMonth,
+  }).select("trainer_key, rate_pct, effective_month, created_at").single();
+  if (error) {
+    if (["PGRST205", "42P01"].includes(error.code || "")) throw new Error("수업료 비율 기능이 아직 설치되지 않았어요(DB 변경 파일 실행 필요)");
+    throw new Error(error.message);
+  }
+  return { trainerKey: String(row.trainer_key), ratePct: Number(row.rate_pct) || 0, effectiveMonth: String(row.effective_month), createdAt: String(row.created_at) };
 }
 
 // ---------- reservation_status_logs (레슨 처리자 기록, 트리거가 자동으로 남김) ----------
