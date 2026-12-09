@@ -388,4 +388,36 @@ select t_ok((select count(*) from reservations) = :res_before12 and (select coun
 select t_ok((select bool_and(relrowsecurity) from pg_class where relname in ('reservations', 'products', 'payment_collections', 'customers') and relnamespace = 'public'::regnamespace), '권한(RLS) 그대로 켜져 있음');
 drop publication supabase_realtime;
 
+\echo '== 13. 페이롤 수업료 비율 이력(2026-12-09) — 대표만 조회·추가, 고치기·지우기 불가, 다른 표 그대로'
+reset role;
+select count(*) as cust_b13 from customers \gset
+select count(*) as prod_b13 from products \gset
+select count(*) as res_b13 from reservations \gset
+select count(*) as coll_b13 from payment_collections \gset
+\i supabase/apply-2026-12-09-payroll-rates.sql
+\i supabase/apply-2026-12-09-payroll-rates.sql
+set role authenticated;
+select t_login('00000000-0000-0000-0000-00000000000a', '');
+insert into payroll_rates(trainer_key, rate_pct, effective_month) values ('owner', 100, '2026-11'), ('owner', 80, '2026-12'), ('d@test', 40, '2026-11');
+select t_ok((select count(*) from payroll_rates) = 3, '대표: 비율 3줄 추가·조회');
+select t_err($$insert into payroll_rates(trainer_key, rate_pct, effective_month) values ('owner', 120, '2026-12')$$, 'check', '비율 100% 초과 막힘');
+select t_err($$insert into payroll_rates(trainer_key, rate_pct, effective_month) values ('owner', 50, '2026-13')$$, 'check', '잘못된 월 막힘');
+select t_err($$insert into payroll_rates(trainer_key, rate_pct, effective_month) values ('D@Test', 50, '2026-12')$$, 'check', '이메일은 소문자만');
+select t_err($$update payroll_rates set rate_pct = 1$$, 'permission denied', '대표도 비율 기록 수정 불가');
+select t_err($$delete from payroll_rates$$, 'permission denied', '대표도 비율 기록 삭제 불가');
+select t_login('00000000-0000-0000-0000-0000000000dd', 'delegate');
+select t_ok((select count(*) from payroll_rates) = 0, '대리: 비율 기록 조회 0건');
+select t_err($$insert into payroll_rates(owner_id, trainer_key, rate_pct, effective_month) values ('00000000-0000-0000-0000-00000000000a', 'd@test', 100, '2026-12')$$, 'row-level security', '대리: 비율 추가 막힘');
+select t_login('00000000-0000-0000-0000-0000000000aa', 'member');
+select t_ok((select count(*) from payroll_rates) = 0, '회원: 비율 기록 조회 0건');
+select t_err($$insert into payroll_rates(trainer_key, rate_pct, effective_month) values ('owner', 100, '2026-12')$$, 'row-level security', '회원: 비율 추가 막힘');
+select t_login('00000000-0000-0000-0000-00000000000b', '');
+select t_ok((select count(*) from payroll_rates) = 0, '다른 관리자: 남의 비율 0건');
+reset role;
+set role anon;
+select t_err($$select * from payroll_rates$$, 'permission denied', '비로그인: 비율 기록 조회 막힘');
+reset role;
+select t_ok((select count(*) from customers) = :cust_b13 and (select count(*) from products) = :prod_b13
+  and (select count(*) from reservations) = :res_b13 and (select count(*) from payment_collections) = :coll_b13, '회원·이용권·예약·잔금 줄 수 그대로');
+
 \echo '== 모든 DB 시험 통과'
