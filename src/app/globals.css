@@ -47,3 +47,19 @@ body {
   width: min(70vw, 320px);
   height: auto;
 }
+
+/* 홈 화면 앱에서 시작 그림(아이폰이 보여 주는 첫 화면) → 앱 안 로고 화면으로 바뀔 때 로고가 같은 자리에 있게 맞춘다(2026-12-14).
+   시작 그림은 상태 표시줄(시계·배터리 줄)까지 포함한 화면 전체의 가운데에 로고가 있고, 앱 화면은 상태 표시줄 아래부터라
+   그대로 두면 로고가 상태 표시줄 높이의 절반만큼 아래로 내려가 보인다. 기기 화면 높이(시작 그림을 만든 기종과 같은 목록)에서
+   앱 화면 높이를 뺀 만큼의 절반을 위로 올린다. 홈 화면 앱(standalone)에서만 — 사파리 창이나 PC에서는 그대로 가운데. */
+@media (display-mode: standalone) and (device-height: 667px) { .dawn-splash-logo { transform: translateY(calc((100vh - 667px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 736px) { .dawn-splash-logo { transform: translateY(calc((100vh - 736px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 812px) { .dawn-splash-logo { transform: translateY(calc((100vh - 812px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 844px) { .dawn-splash-logo { transform: translateY(calc((100vh - 844px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 852px) { .dawn-splash-logo { transform: translateY(calc((100vh - 852px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 874px) { .dawn-splash-logo { transform: translateY(calc((100vh - 874px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 896px) { .dawn-splash-logo { transform: translateY(calc((100vh - 896px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 912px) { .dawn-splash-logo { transform: translateY(calc((100vh - 912px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 926px) { .dawn-splash-logo { transform: translateY(calc((100vh - 926px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 932px) { .dawn-splash-logo { transform: translateY(calc((100vh - 932px) / 2)); } }
+@media (display-mode: standalone) and (device-height: 956px) { .dawn-splash-logo { transform: translateY(calc((100vh - 956px) / 2)); } }

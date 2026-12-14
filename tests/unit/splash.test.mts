@@ -42,5 +42,11 @@ const icons = [...mf.matchAll(/src: "([^"]+)"/g)].map((m) => m[1]);
 show("앱 정보 아이콘 파일이 있음", icons.length >= 2 && icons.every((i) => existsSync(root + "public" + i)), icons.join(","));
 show("앱 정보 파일은 로그인 검사 없이 열림", /manifest\.webmanifest\|/.test(matcher));
 
+// 시작 그림 → 앱 안 로고 화면에서 로고 자리가 같게(2026-12-14): 시작 그림을 만든 기종마다 홈 화면 앱에서만 상태 표시줄 절반만큼 올림
+const heights = [...new Set(sizes.map(([, h]) => h))];
+const miss = heights.filter((h) => !css.includes(`@media (display-mode: standalone) and (device-height: ${h}px) { .dawn-splash-logo { transform: translateY(calc((100vh - ${h}px) / 2)); } }`));
+show("기종별 로고 자리 맞춤 규칙(홈 화면 앱에서만)", heights.length >= 10 && miss.length === 0, JSON.stringify(miss));
+show("로고 크기는 시작 그림과 같음(화면 폭 70%, 최대 320)", /\.dawn-splash-logo \{\s*width: min\(70vw, 320px\);/.test(css)));
+
 if (fail) { console.log(`\n${fail}개 실패`); process.exit(1); }
 console.log("\n모두 통과");
