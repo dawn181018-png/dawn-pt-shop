@@ -65,5 +65,10 @@ show("빈 달 안내", pr.includes("해당 월에 완료된 레슨이 없습니�
 show("비율 변경 전 확인 창", /setConfirm\(\{ key: edit\.key, pct, from: edit\.from \}\)/.test(pr) && pr.includes("그 전 달 급여는 그대로예요"));
 show("휴대폰 숫자 카드 2열", /@media \(max-width: 640px\) \{\s*\.pr-cards \{ grid-template-columns:repeat\(2, minmax\(0, 1fr\)\)/.test(cssAll));
 
+// 휴대폰 예약 메뉴(2026-12-16): 화면 아래 시트 + 안에서 스크롤, PC는 남은 화면 높이까지만
+show("휴대폰 예약 메뉴는 아래 시트", /className=\{`ptm-ctx-menu\$\{isMobileSchedule \? " sheet" : ""\}`\}/.test(ptm));
+show("PC 예약 메뉴 높이 = 남은 화면 높이", /maxHeight: Math\.max\(160, window\.innerHeight - Math\.max\(8, ctxMenu\.y\) - 8\)/.test(ptm));
+show("시트 메뉴 안에서 스크롤", /\.ptm-ctx-menu\.sheet \{[^}]*overflow-y:auto;[^}]*touch-action:pan-y;/.test(cssAll) && /\.ptm-ctx-menu\.sheet \{[^}]*max-height:calc\(100dvh/.test(cssAll));
+
 if (fail) { console.log(`\n실패 ${fail}건`); process.exit(1); }
 console.log("\n디자인 메뉴·글꼴 시험 통과");

@@ -5016,12 +5016,16 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         const cust = customers.find((c) => c.id === r.customerId);
         const menuLeft = Math.min(ctxMenu.x, window.innerWidth - 236);
         const openUpward = ctxMenu.y > window.innerHeight * 0.55;
-        const posStyle = openUpward
-          ? { left: menuLeft, bottom: Math.max(8, window.innerHeight - ctxMenu.y), top: "auto" }
-          : { left: menuLeft, top: Math.max(8, ctxMenu.y), bottom: "auto" };
+        // 메뉴 높이는 남은 화면 높이까지만 — 넘치면 메뉴 안에서 스크롤된다(예전엔 화면 밖으로 잘려 아래 항목을 못 눌렀다).
+        // 휴대폰은 누른 위치와 상관없이 화면 아래쪽 시트로 띄운다(CSS .ptm-ctx-menu.sheet).
+        const posStyle = isMobileSchedule
+          ? {}
+          : openUpward
+            ? { left: menuLeft, bottom: Math.max(8, window.innerHeight - ctxMenu.y), top: "auto", maxHeight: Math.max(160, ctxMenu.y - 16) }
+            : { left: menuLeft, top: Math.max(8, ctxMenu.y), bottom: "auto", maxHeight: Math.max(160, window.innerHeight - Math.max(8, ctxMenu.y) - 8) };
         return (
-          <div className="ptm-ctx-overlay" onClick={() => setCtxMenu(null)}>
-            <div className="ptm-ctx-menu" style={posStyle} onClick={(e) => e.stopPropagation()}>
+          <div className={`ptm-ctx-overlay${isMobileSchedule ? " sheet" : ""}`} onClick={() => setCtxMenu(null)}>
+            <div className={`ptm-ctx-menu${isMobileSchedule ? " sheet" : ""}`} style={posStyle} onClick={(e) => e.stopPropagation()}>
               <div className="ptm-ctx-header">
                 <div className="ptm-ctx-header-time">{r.time}-{minToTime(timeToMin(r.time) + (r.duration || 50))} · {statusLabel[r.status]}</div>
                 <div className="ptm-ctx-header-sub">{r.type === "misc" ? r.customerName : `${r.customerName} · ${r.productName}`}</div>

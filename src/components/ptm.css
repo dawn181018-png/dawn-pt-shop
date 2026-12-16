@@ -1401,3 +1401,17 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .pr-card-num { font-size:22px; }
   .pr-row { grid-template-columns:minmax(0, 1fr) 40px 34px 92px; gap:6px; }
 }
+
+/* 휴대폰 예약 메뉴(누르면 뜨는 출석·노쇼·취소 메뉴, 2026-12-16): 누른 자리에서 펼치면 아래 항목이 화면 밖으로 잘리고
+   손가락으로 올려도 움직이지 않았다. 화면 아래쪽에 붙은 시트로 띄우고, 길면 시트 안에서 위아래로 스크롤된다. */
+@media (max-width: 640px) {
+  .ptm-ctx-overlay.sheet { background:rgba(15,23,42,0.28); }
+  .ptm-ctx-menu.sheet {
+    left:8px; right:8px; top:auto; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px);
+    min-width:0; border-radius:16px;
+    max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+    overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y;
+  }
+  .ptm-ctx-menu.sheet .ptm-ctx-item { padding:13px 16px; font-size:15px; }
+  .ptm-ctx-menu.sheet .ptm-ctx-item.sub { padding-top:9px; padding-bottom:9px; font-size:13.5px; }
+}
