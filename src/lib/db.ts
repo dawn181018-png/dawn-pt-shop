@@ -373,6 +373,25 @@ export async function insertContractSignature(data: Partial<ContractSignature>):
   return mapContractSignature(must(row, error));
 }
 
+// 이 판매 건(이용권)의 계약서 서명 기록 — 여러 개면 가장 최근 서명. 없으면 null. (읽기만 함)
+export async function getContractSignatureForProduct(productId: string): Promise<ContractSignature | null> {
+  const { data, error } = await supabase
+    .from("contract_signatures")
+    .select("*")
+    .eq("product_id", productId)
+    .order("signed_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const row = (data || [])[0];
+  return row ? mapContractSignature(row as Record<string, unknown>) : null;
+}
+// 서명 그림 파일을 직접 받아온다(계약서 그림에 붙이기용 — 주소로 불러오면 그림을 합칠 수 없는 경우가 있어 파일로 받는다).
+export async function downloadSignatureBlob(path: string): Promise<Blob> {
+  const { data, error } = await supabase.storage.from("signatures").download(path);
+  if (error || !data) throw new Error(error?.message || "서명 그림을 불러오지 못했어요");
+  return data;
+}
+
 // 서명된 계약서가 있는 이용권 id 목록 — 회계관리에서 결제금액을 고칠 때 "계약서 금액과 달라집니다" 경고용.
 export async function listSignedProductIds(): Promise<string[]> {
   const { data, error } = await supabase.from("contract_signatures").select("product_id");

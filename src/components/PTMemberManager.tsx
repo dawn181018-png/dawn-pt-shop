@@ -8,7 +8,7 @@ import {
   Plus, Search, Phone, Trash2, Pencil, X, Minus,
   CalendarClock, Check, UserX, Ban, Moon, ChevronLeft, ChevronRight, Users, CalendarDays,
   Wallet, Tag, Receipt, TrendingUp, Target, ShoppingBag, ArrowRightLeft, CircleX, Forward, Undo2, UserCog, Archive, ArchiveRestore,
-  ChevronDown, ChevronUp, Ellipsis,
+  ChevronDown, ChevronUp, Ellipsis, FileText,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
 import * as db from "@/lib/db";
@@ -36,6 +36,7 @@ import { createDelegateLoginLink } from "@/app/delegationActions";
 import { signLinkUrl } from "@/lib/pendingSale";
 import { reportError } from "@/lib/reportError";
 import PassTransferModal from "./PassTransferModal";
+import ContractDownload from "./ContractDownload";
 import { getCustomerWorkoutLogs, matchBodyPartTags } from "@/lib/workoutLog";
 import { CATALOG_CATEGORIES, CATEGORY_LABELS, isCountBased, categoryToProductType, formatCatalogSummary } from "@/lib/catalogCategory";
 import { toLocalDateStr, today, addDays, addMonths, fmtNum, parseNum, formatPhone, emptyToNull } from "@/lib/formatUtils";
@@ -1079,8 +1080,14 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   const afterSaleComplete = async (customer: Customer, product: Product) => {
     setCustomers((cur) => (cur.some((c) => c.id === customer.id) ? cur.map((c) => (c.id === customer.id ? customer : c)) : [...cur, customer]));
     setProducts((cur) => [...cur, product]);
+    setSignedProductIds((cur) => new Set(cur).add(product.id)); // 방금 서명한 판매 건 → 계약서 받기 버튼
     // 재등록으로 새 이용권이 생겼으니, 이전 이용권 소진으로 발 묶여 있던 예약됨 상태의 예약을 바로 이어준다.
-    await reconnectScheduledReservations(reservations, [...products, product]);
+    // 판매는 이미 저장됐으므로, 이 후속 정리가 실패해도 "판매 실패"로 보이면 안 된다(다시 눌러 중복 판매 방지).
+    try {
+      await reconnectScheduledReservations(reservations, [...products, product]);
+    } catch {
+      flash("판매는 저장됐어요. 예약 연결 정리만 실패했어요 — 새로고침하면 다시 맞춰져요", 5000);
+    }
     offerSeriesExtension(customer.id, [...products, product]);
   };
   // 고객 상세 > 이용권 탭 "상품(이용권) 추가": 상품판매와 같은 단계 창(계약서·동의·서명)을 이 고객으로 연다. 닫으면 아무것도 저장 안 됨.
@@ -3330,11 +3337,12 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                       <span>판매가 {Number(r.price || 0).toLocaleString()}원</span>
                       {isCollection && <span>판매 {koDate(r.saleDate)}</span>}
                     </div>
-                    {(r.unpaid > 0 || receipts.length > 0 || logs) && (
+                    {(r.unpaid > 0 || receipts.length > 0 || logs || (!isCollection && signedProductIds.has(r.id))) && (
                       <div className="pay-card-foot">
                         {r.unpaid > 0 && <span className="pay-unpaid">미수금 {r.unpaid.toLocaleString()}원</span>}
                         <span className="pay-card-btns">
                           {receipts.length > 0 && <button className="ptm-receipt-btn has" onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><Receipt size={12} /> 영수증 {receipts.length}</button>}
+                          {!isCollection && signedProductIds.has(r.id) && <button className="ptm-receipt-btn has ptm-contract-btn" onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><FileText size={12} /> 계약서</button>}
                           {logs && <button className="ptm-acct-edited" onClick={(e) => { e.stopPropagation(); setPayHistoryRow(r); }}>수정됨{logs.length > 1 ? ` ${logs.length}` : ""}</button>}
                         </span>
                       </div>
@@ -3364,7 +3372,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                         <td><b>{r.paid.toLocaleString()}원</b></td>
                         <td style={r.unpaid > 0 ? { color: "var(--coral)", fontWeight: 600 } : {}}>{r.unpaid > 0 ? `${r.unpaid.toLocaleString()}원` : "-"}</td>
                         <td>{isCollection ? <>잔금<span className="ptm-acct-tag">판매 {koDate(r.saleDate)}</span></> : r.kind === "new" ? "신규" : "재등록"}{r.isTransfer && <span className="ptm-acct-tag">양도</span>}</td>
-                        <td>{!isCollection && (receiptsByProduct[r.id] || []).length > 0 && <button className="ptm-receipt-btn has" style={{ marginRight: 4 }} onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><Receipt size={12} /> {receiptsByProduct[r.id].length}</button>}{logs && <button className="ptm-acct-edited" onClick={(e) => { e.stopPropagation(); setPayHistoryRow(r); }}>수정됨{logs.length > 1 ? ` ${logs.length}` : ""}</button>}</td>
+                        <td>{!isCollection && (receiptsByProduct[r.id] || []).length > 0 && <button className="ptm-receipt-btn has" style={{ marginRight: 4 }} onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><Receipt size={12} /> {receiptsByProduct[r.id].length}</button>}{!isCollection && signedProductIds.has(r.id) && <button className="ptm-receipt-btn has ptm-contract-btn" style={{ marginRight: 4 }} title="계약서 (서명 포함)" onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: r.id, title: `${r.customerName} · ${r.name}` }); }}><FileText size={12} /></button>}{logs && <button className="ptm-acct-edited" onClick={(e) => { e.stopPropagation(); setPayHistoryRow(r); }}>수정됨{logs.length > 1 ? ` ${logs.length}` : ""}</button>}</td>
                       </tr>
                     );
                   })}
@@ -4328,6 +4336,9 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                                     ) : (
                                       <button className="ptm-receipt-btn" disabled={receiptUploading} onClick={(e) => { e.stopPropagation(); pickReceiptPhoto(p.id, `${cust.name} · ${p.name}`); }}><Plus size={12} /> 영수증</button>
                                     )}
+                                    {signedProductIds.has(p.id) && (
+                                      <button className="ptm-receipt-btn has ptm-contract-btn" onClick={(e) => { e.stopPropagation(); setReceiptView({ productId: p.id, title: `${cust.name} · ${p.name}` }); }}><FileText size={12} /> 계약서</button>
+                                    )}
                                   </td>
                                 )}
                                 <td className="ptm-sale-del-col">
@@ -5266,9 +5277,15 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         <div className="ptm-overlay" onClick={() => setReceiptView(null)}>
           <div className="ptm-sheet ptm-receipt-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="ptm-sheet-head">
-              <span className="ptm-sheet-title">결제 영수증 · {receiptView.title}</span>
+              <span className="ptm-sheet-title">영수증·계약서 · {receiptView.title}</span>
               <button className="ptm-icon-btn" onClick={() => setReceiptView(null)}><X size={16} /></button>
             </div>
+            {(() => {
+              const rp = products.find((x) => x.id === receiptView.productId);
+              const rc = rp ? customers.find((c) => c.id === rp.customerId) : undefined;
+              return <ContractDownload product={rp} customerName={rc?.name ?? ""} flash={flash} />;
+            })()}
+            <div className="ptm-contract-dl-title">결제 영수증</div>
             {(receiptsByProduct[receiptView.productId] || []).length === 0 && <div className="ptm-no-product-msg">붙인 영수증 사진이 없어요</div>}
             {(receiptsByProduct[receiptView.productId] || []).map((r) => (
               <div key={r.id} className="ptm-receipt-item">

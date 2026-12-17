@@ -1427,3 +1427,9 @@ body:has(.ptm-root) { background:#EEF2FA; }
   flex: none; border: 0; border-radius: 999px; padding: 7px 14px;
   background: #fff; color: #FF5F11; font-size: 13px; font-weight: 700; cursor: pointer;
 }
+
+/* 영수증·계약서 창: 계약서(서명 포함) 받기 칸 */
+.ptm-contract-dl { padding: 12px; margin: 4px 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.ptm-contract-dl-title { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+.ptm-contract-dl-meta { font-size: 12px; color: var(--muted, #888); }
+.ptm-receipt-btn.ptm-contract-btn { margin-left: 4px; }
