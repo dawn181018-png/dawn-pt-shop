@@ -13,6 +13,7 @@ import { today, addDays, addMonths, fmtNum, parseNum, formatPhone } from "@/lib/
 import { CONTRACT_VERSION, CONTRACT_SECTIONS } from "@/lib/contract";
 import { nameSessionMismatch } from "@/lib/productUtils";
 import { signPendingSale } from "@/app/sign/[token]/actions";
+import { hasNewerBuild, isStaleAppError } from "@/lib/appVersion";
 import type { Customer, Product, CatalogItem, ProductType, PaymentMethod, PendingSale } from "@/lib/types";
 
 const isPhoneLike = (v: string): boolean => /^[0-9-\s]+$/.test(v.trim()) && v.trim() !== "";
@@ -47,9 +48,18 @@ type ProductSaleWizardProps = {
   // 저장 경로(서명 대기 건 → 서명 확정)와 화면은 상품판매와 완전히 같다.
   fixedCustomer?: Customer | null;
   flash: (msg: string, ms?: number) => void;
+  // 옛 버전 화면이라 저장할 수 없을 때(부모가 새로고침 안내를 띄운다)
+  onStaleApp?: () => void;
 };
 
-export default function ProductSaleWizard({ customers, catalog, onSaleComplete, onLinkCreated, prefill, fixedCustomer, flash }: ProductSaleWizardProps) {
+const STALE_APP_MSG = "앱이 새 버전으로 바뀌어서 저장하지 못했어요. 위의 '새로고침'을 누른 뒤 다시 판매해주세요 (저장된 것은 없어요)";
+// 실패 이유를 그대로 보여준다(다시 눌러도 같은 이유로 막히는지 알 수 있게). 이유를 모르면 기본 안내.
+function saleFailReason(e: unknown): string {
+  const msg = e instanceof Error ? e.message.trim() : "";
+  return msg ? msg.slice(0, 120) : "다시 시도해주세요";
+}
+
+export default function ProductSaleWizard({ customers, catalog, onSaleComplete, onLinkCreated, prefill, fixedCustomer, flash, onStaleApp }: ProductSaleWizardProps) {
   const [step, setStep] = useState(prefill ? 3 : fixedCustomer ? 2 : 1);
 
   // ---- 1단계: 고객 검색/등록 ----
@@ -202,6 +212,14 @@ export default function ProductSaleWizard({ customers, catalog, onSaleComplete, 
     if (!pad || pad.isEmpty() || saving) return;
     setSaving(true);
     let pendingId: string | null = null;
+    // 홈 화면 앱을 오래 켜 둔 사이 새 버전이 배포됐으면, 옛 화면으로는 서명 저장(서버 기능)이 매번 실패한다.
+    // 아무것도 만들기 전에 확인해서 새로고침부터 안내한다.
+    if (await hasNewerBuild()) {
+      setSaving(false);
+      flash(STALE_APP_MSG, 6000);
+      onStaleApp?.();
+      return;
+    }
     try {
       const { usedSessions: _unused, ...product } = productForm;
       void _unused;
@@ -219,17 +237,19 @@ export default function ProductSaleWizard({ customers, catalog, onSaleComplete, 
       flash(`${customer.name}님 ${isNewCustomer ? "신규" : "재등록"} 판매 완료`);
       onSaleComplete(customer, savedProduct, isNewCustomer);
       resetWizard();
-    } catch {
+    } catch (e) {
+      const stale = isStaleAppError(e);
+      if (stale) onStaleApp?.();
       if (pendingId) {
         try {
           await db.cancelPendingSale(pendingId);
-          flash("판매 처리 실패, 다시 시도해주세요 (저장된 것은 없어요)");
+          flash(stale ? STALE_APP_MSG : `판매 처리 실패: ${saleFailReason(e)} (저장된 것은 없어요)`, 6000);
         } catch {
           // 취소가 "이미 서명됨"으로 거절됐다면 응답만 못 받았을 뿐 판매는 확정된 것이다.
           flash("판매가 저장됐을 수 있어요. 새로고침해서 고객의 이용권을 확인해주세요", 5000);
         }
       } else {
-        flash("판매 처리 실패, 다시 시도해주세요");
+        flash(stale ? STALE_APP_MSG : `판매 처리 실패: ${saleFailReason(e)}`, 6000);
       }
     } finally {
       setSaving(false);

@@ -1415,3 +1415,15 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .ptm-ctx-menu.sheet .ptm-ctx-item { padding:13px 16px; font-size:15px; }
   .ptm-ctx-menu.sheet .ptm-ctx-item.sub { padding-top:9px; padding-bottom:9px; font-size:13.5px; }
 }
+
+/* 새 버전 안내 띠: 옛 화면으로는 판매 저장이 실패하므로, 어떤 창(시트) 위에서도 보이게 맨 위에 고정한다. */
+.ptm-update-bar {
+  position: fixed; left: 8px; right: 8px; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 9000;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 12px; background: #FF5F11; color: #fff;
+  font-size: 13px; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+}
+.ptm-update-bar button {
+  flex: none; border: 0; border-radius: 999px; padding: 7px 14px;
+  background: #fff; color: #FF5F11; font-size: 13px; font-weight: 700; cursor: pointer;
+}

@@ -53,6 +53,7 @@ import "./ptm.css";
 import PayrollView from "./PayrollView";
 import type { PayrollRate } from "@/lib/payroll";
 import DawnSplash from "./DawnSplash";
+import { hasNewerBuild } from "@/lib/appVersion";
 
 function SignatureThumb({ path }: { path?: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -336,6 +337,18 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   useEffect(() => {
     const t = window.setTimeout(() => setSplashTimedOut(true), 15000);
     return () => window.clearTimeout(t);
+  }, []);
+  // 새 버전 배포 감지: 홈 화면 앱을 켜 둔 채 새 버전이 나오면 옛 화면으로는 판매 서명 저장이 실패한다.
+  // 앱을 열 때·다시 돌아올 때·10분마다 확인해서, 새 버전이면 화면 위에 "새로고침" 안내를 띄운다(자동으로 새로고침하진 않음 — 입력 중인 내용 보호).
+  const [newVersion, setNewVersion] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = () => { void hasNewerBuild().then((stale) => { if (alive && stale) setNewVersion(true); }); };
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    check();
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(check, 10 * 60 * 1000);
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.clearInterval(timer); };
   }, []);
   const [view, setView] = useState("schedule");
   // 휴대폰 아래 탭 바의 "더보기" 메뉴 열림 여부(화면 표시만, 데이터와 무관)
@@ -2822,6 +2835,12 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     <div className={`ptm-root${view === "schedule" && isMobileSchedule ? " ptm-msched" : ""}`}>
       <MobileSheetBehavior />
       {!loaded && !splashTimedOut && <DawnSplash />}
+      {newVersion && (
+        <div className="ptm-update-bar" role="status">
+          <span>새 버전이 나왔어요. 새로고침해야 판매 저장이 돼요</span>
+          <button type="button" onClick={() => window.location.reload()}>새로고침</button>
+        </div>
+      )}
       <div className="ptm-eyebrow">던휘트니스 삼성점</div>
       <div className="ptm-title-row">
         <h1 className="ptm-title">회원 관리</h1>
@@ -3906,6 +3925,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             setSalePrefill(null);
           }}
           flash={flash}
+          onStaleApp={() => setNewVersion(true)}
         />
       )}
 
@@ -5320,6 +5340,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                 }}
                 onLinkCreated={(sale) => { setDetailSale(null); handleLinkCreated(sale); }}
                 flash={flash}
+                onStaleApp={() => setNewVersion(true)}
               />
             </div>
           </div>
