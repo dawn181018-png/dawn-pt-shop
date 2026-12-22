@@ -2885,13 +2885,13 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       <div className="ptm-tabs ptm-mainnav">
         <button className={`ptm-tab ${view === "schedule" ? "active" : ""}`} onClick={() => setView("schedule")}><CalendarDays size={15} /> 스케줄</button>
         <button className={`ptm-tab ${view === "members" ? "active" : ""}`} onClick={() => setView("members")}><Users size={15} /> 고객관리</button>
+        <button className={`ptm-tab ${view === "forecast" ? "active" : ""}`} onClick={() => setView("forecast")}><Target size={15} /> 매출 계획</button>
         <button className={`ptm-tab ${view === "catalog" ? "active" : ""}`} onClick={() => setView("catalog")}><Tag size={15} /> 이용권 관리</button>
         <button className={`ptm-tab ${view === "accounting" ? "active" : ""}`} onClick={() => setView("accounting")}><Receipt size={15} /> 회계관리</button>
-        <button className={`ptm-tab ${view === "forecast" ? "active" : ""}`} onClick={() => setView("forecast")}><Target size={15} /> 매출 계획</button>
         <button className={`ptm-tab ${view === "stats" ? "active" : ""}`} onClick={() => setView("stats")}><TrendingUp size={15} /> 통계분석</button>
-        <button className={`ptm-tab ${view === "sale" ? "active" : ""}`} onClick={() => setView("sale")}><ShoppingBag size={15} /> 상품판매</button>
         <button className={`ptm-tab ${view === "payroll" ? "active" : ""}`} onClick={() => setView("payroll")}><Wallet size={15} /> 페이롤</button>
         <button className={`ptm-tab ${view === "delegation" ? "active" : ""}`} onClick={() => setView("delegation")}><UserCog size={15} /> 대리 레슨</button>
+        <button className={`ptm-tab ${view === "sale" ? "active" : ""}`} onClick={() => setView("sale")}><ShoppingBag size={15} /> 상품판매</button>
       </div>
       )}
       {/* 휴대폰 전용: 화면 아래 떠 있는 탭 바(자주 쓰는 4개 + 더보기). PC에서는 CSS로 숨김 */}
