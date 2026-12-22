@@ -2896,7 +2896,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       )}
       {/* 휴대폰 전용: 화면 아래 떠 있는 탭 바(자주 쓰는 4개 + 더보기). PC에서는 CSS로 숨김 */}
       {!isDelegate && (() => {
-        const moreViews = ["catalog", "forecast", "stats", "payroll", "delegation"];
+        const moreViews = ["forecast", "catalog", "stats", "payroll", "delegation"];
         const go = (v: string) => { setView(v); setMoreOpen(false); };
         return (
           <>
@@ -2910,8 +2910,8 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             {moreOpen && (
               <div className="ptm-ftab-more-back" onClick={() => setMoreOpen(false)}>
                 <div className="ptm-ftab-more" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" className={view === "catalog" ? "on" : ""} onClick={() => go("catalog")}><Tag size={18} /> 이용권 관리</button>
                   <button type="button" className={view === "forecast" ? "on" : ""} onClick={() => go("forecast")}><Target size={18} /> 매출 계획</button>
+                  <button type="button" className={view === "catalog" ? "on" : ""} onClick={() => go("catalog")}><Tag size={18} /> 이용권 관리</button>
                   <button type="button" className={view === "stats" ? "on" : ""} onClick={() => go("stats")}><TrendingUp size={18} /> 통계분석</button>
                   <button type="button" className={view === "payroll" ? "on" : ""} onClick={() => go("payroll")}><Wallet size={18} /> 페이롤</button>
                   <button type="button" className={view === "delegation" ? "on" : ""} onClick={() => go("delegation")}><UserCog size={18} /> 대리 레슨</button>
