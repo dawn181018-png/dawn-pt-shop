@@ -420,4 +420,79 @@ reset role;
 select t_ok((select count(*) from customers) = :cust_b13 and (select count(*) from products) = :prod_b13
   and (select count(*) from reservations) = :res_b13 and (select count(*) from payment_collections) = :coll_b13, '회원·이용권·예약·잔금 줄 수 그대로');
 
+\echo '== 14. 환불·다운그레이드 정산 안내서(2026-12-27) — 대표만 발행·취소·조회, 고객 제출은 서버만, 기록은 추가만, 이용권·결제 그대로'
+reset role;
+select count(*) as cust_b14 from customers \gset
+select count(*) as prod_b14 from products \gset
+select count(*) as res_b14 from reservations \gset
+select count(*) as coll_b14 from payment_collections \gset
+select count(*) as sig_b14 from contract_signatures \gset
+select count(*) as ps_b14 from pending_sales \gset
+select coalesce(sum(total_sessions), 0) || '/' || coalesce(sum(used_sessions), 0) || '/' || coalesce(sum(price), 0) || '/' || coalesce(sum(paid_amount), 0) as prodsum_b14 from products \gset
+\i supabase/apply-2026-12-27-refund-requests.sql
+\i supabase/apply-2026-12-27-refund-requests.sql
+set role authenticated;
+select t_login('00000000-0000-0000-0000-00000000000a', '');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 0}', 7)$$, 'check', '반환금 0원 안내서는 저장 안 됨');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 350000}', 0)$$, '유효기간', '유효기간 0일 막힘');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 350000}', 7, '[{"type":"transferred","reason":" "}]')$$, '사유', '예외는 사유 없으면 막힘');
+select (issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 350000}', 7, '[{"type":"expired","reason":"부상 연장 합의"}]')).id as rq1 \gset
+select t_ok((select count(*) from refund_requests) = 1 and (select length(token) from refund_requests where id = :'rq1') = 64, '대표: 발행(64자리 토큰)');
+select t_ok((select count(*) from refund_request_events where request_id = :'rq1' and action = 'issued') = 1
+  and (select reason from refund_request_events where request_id = :'rq1' and action = 'exception_approved') = '부상 연장 합의', '발행·예외 승인 기록 남음');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'downgrade', '{"refundAmount": 100}', 7)$$, '진행 중', '진행 중 안내가 있으면 새 발행 막힘');
+select t_err($$update refund_requests set snapshot = '{"refundAmount": 1}'$$, 'permission denied', '대표도 안내서 수정 불가');
+select t_err($$delete from refund_request_events$$, 'permission denied', '대표도 기록 삭제 불가');
+select t_err($$insert into refund_submissions(owner_id, request_id, bank, account_cipher, account_last4, account_holder, privacy_agreed_at, content_agreed_at, signature_path) values ('00000000-0000-0000-0000-00000000000a', '$$ || :'rq1' || $$', 'b', 'v1:x', '1234', 'h', now(), now(), 'p')$$, 'permission denied', '대표도 고객 제출을 직접 넣을 수 없음');
+select t_err($$select submit_refund_request('x', 'b', 'v1:x', '1', 'h', 'p', now(), now(), null, null)$$, 'permission denied', '로그인 사용자는 제출 함수 실행 불가');
+select token as tk1 from refund_requests where id = :'rq1' \gset
+-- 대리·회원·다른 관리자·비로그인: 조회 0건 / 발행·취소 막힘
+select t_login('00000000-0000-0000-0000-0000000000dd', 'delegate');
+select t_ok((select count(*) from refund_requests) = 0 and (select count(*) from refund_request_events) = 0 and (select count(*) from refund_submissions) = 0, '대리: 정산 기록 조회 0건');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000002', 'refund', '{"refundAmount": 1}', 7)$$, 'not_allowed', '대리: 발행 막힘');
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$')$$, 'not_allowed', '대리: 취소 막힘');
+select t_login('00000000-0000-0000-0000-0000000000aa', 'member');
+select t_ok((select count(*) from refund_requests) = 0 and (select count(*) from refund_submissions) = 0, '회원: 정산 기록 조회 0건');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 1}', 7)$$, 'not_allowed', '회원: 발행 막힘');
+select t_login('00000000-0000-0000-0000-00000000000b', '');
+select t_ok((select count(*) from refund_requests) = 0, '다른 관리자: 남의 안내 0건');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 1}', 7)$$, '찾을 수 없어요', '다른 관리자: 남의 이용권 발행 막힘');
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$')$$, '찾을 수 없어요', '다른 관리자: 남의 안내 취소 막힘');
+reset role;
+set role anon;
+select t_err($$select * from refund_requests$$, 'permission denied', '비로그인: 안내서 조회 막힘');
+select t_err($$select * from refund_submissions$$, 'permission denied', '비로그인: 고객 제출(계좌) 조회 막힘');
+select t_err($$select submit_refund_request('x', 'b', 'v1:x', '1', 'h', 'p', now(), now(), null, null)$$, 'permission denied', '비로그인: 제출 함수 직접 실행 막힘');
+-- 서버(service_role): 잘못된 토큰 / 정상 제출 / 두 번째 제출 막힘
+reset role;
+set role service_role;
+select t_err($$select submit_refund_request('bogus', 'b', 'v1:x', '1234', 'h', 'p', now(), now(), null, null)$$, 'invalid_token', '잘못된 링크 막힘');
+select t_ok((submit_refund_request(:'tk1', '국민은행', 'v1:abc', '5678', '회원1', 'a/refunds/x.png', now(), now(), '1.2.3.4', 'test')) ? 'submittedAt', '서버: 고객 제출 저장');
+select t_err($$select submit_refund_request('$$ || :'tk1' || $$', 'b', 'v1:x', '1234', 'h', 'p', now(), now(), null, null)$$, 'already_submitted', '이미 제출한 링크 다시 제출 막힘');
+reset role;
+set role authenticated;
+select t_login('00000000-0000-0000-0000-00000000000a', '');
+select t_ok((select account_last4 from refund_submissions where request_id = :'rq1') = '5678' and (select count(*) from refund_request_events where request_id = :'rq1' and action = 'submitted') = 1, '대표: 제출 내용·제출 기록 조회');
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$')$$, '이미 서명', '제출된 안내는 취소 불가');
+select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 1}', 7)$$, '서명된', '서명된 안내가 있으면 새 발행 막힘');
+select t_err($$update refund_submissions set bank = 'x'$$, 'permission denied', '대표도 제출 내용 수정 불가');
+-- 취소 → 링크 막힘 → 새 발행 가능
+select (issue_refund_request('a0000000-0000-0000-0000-000000000002', 'downgrade', '{"refundAmount": 90000}', 7)).id as rq2 \gset
+select cancel_refund_request(:'rq2', '숫자 다시 계산');
+select t_err($$select cancel_refund_request('$$ || :'rq2' || $$')$$, '이미 취소', '두 번 취소 막힘');
+select token as tk2 from refund_requests where id = :'rq2' \gset
+select t_ok((issue_refund_request('a0000000-0000-0000-0000-000000000002', 'downgrade', '{"refundAmount": 80000}', 7)).id is not null, '취소 후 새 링크 발행 가능');
+reset role;
+set role service_role;
+select t_err($$select submit_refund_request('$$ || :'tk2' || $$', 'b', 'v1:x', '1234', 'h', 'p', now(), now(), null, null)$$, 'cancelled', '취소된 링크 제출 막힘');
+-- 만료: 시험용으로 만료일이 지난 안내서를 직접 만든다(서버 권한)
+insert into refund_requests(owner_id, product_id, customer_id, kind, snapshot, expires_at, created_by, token)
+values ('00000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-000000000004', 'c0000000-0000-0000-0000-000000000003', 'refund', '{"refundAmount": 5}', now() - interval '1 day', '00000000-0000-0000-0000-00000000000a', repeat('e', 64));
+select t_err($$select submit_refund_request('$$ || repeat('e', 64) || $$', 'b', 'v1:x', '1234', 'h', 'p', now(), now(), null, null)$$, 'expired', '만료된 링크 제출 막힘');
+reset role;
+select t_ok((select count(*) from customers) = :cust_b14 and (select count(*) from products) = :prod_b14
+  and (select count(*) from reservations) = :res_b14 and (select count(*) from payment_collections) = :coll_b14
+  and (select count(*) from contract_signatures) = :sig_b14 and (select count(*) from pending_sales) = :ps_b14, '회원·이용권·예약·잔금·계약서·서명대기 줄 수 그대로');
+select t_ok((select coalesce(sum(total_sessions), 0) || '/' || coalesce(sum(used_sessions), 0) || '/' || coalesce(sum(price), 0) || '/' || coalesce(sum(paid_amount), 0) from products) = :'prodsum_b14', '이용권 총·사용 횟수·판매가·결제금액 합계 그대로');
+
 \echo '== 모든 DB 시험 통과'
