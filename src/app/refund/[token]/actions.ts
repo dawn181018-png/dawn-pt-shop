@@ -36,6 +36,12 @@ export async function submitRefund(token: string, input: RefundSubmitInput): Pro
 
     const row = await findRefundByToken(token);
     if (!row) return { ok: false, error: ERRORS.invalid_token };
+    // 서명 사진을 올리기 전에 지금도 받을 수 있는 상태인지 먼저 확인(최종 확인은 DB 함수가 한 번 더 한다)
+    const current = await loadRefundView(token);
+    if (current.state !== "issued") {
+      const map: Record<string, string> = { cancelled: ERRORS.cancelled, expired: ERRORS.expired, submitted: ERRORS.already_submitted, invalid: ERRORS.invalid_token };
+      return { ok: false, error: map[current.state] || GENERIC };
+    }
     const cipher = encryptAccount(digits); // 열쇠가 없으면 저장하지 않는다(평문 저장 금지)
 
     const h = await headers();
