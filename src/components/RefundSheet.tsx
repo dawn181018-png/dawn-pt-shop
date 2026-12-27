@@ -174,6 +174,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
   const [issuing, setIssuing] = useState(false);
   const [keyReady, setKeyReady] = useState<boolean | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [today] = useState(kstToday); // 창을 연 날 기준(유효기간 지남 확인)
   useEffect(() => { let on = true; refundKeyReady().then((v) => { if (on) setKeyReady(v); }).catch(() => { if (on) setKeyReady(false); }); return () => { on = false; }; }, []);
 
   const until = validUntil(product);
@@ -182,7 +183,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
     usedSessions: num(used), normalUnitPrice: num(unit), penaltyPct: num(pct),
     newTotalSessions: kind === "downgrade" ? num(newTotal) : undefined, newUnitPrice: kind === "downgrade" ? num(newUnit) : undefined,
   }), [kind, received, product.price, product.totalSessions, used, unit, pct, newTotal, newUnit]);
-  const checks: ContractCheck[] = contractChecks({ kind, isTransferredIn, transferredOutSessions, validUntil: until, today: kstToday() });
+  const checks: ContractCheck[] = contractChecks({ kind, isTransferredIn, transferredOutSessions, validUntil: until, today });
   const usedEdited = num(used) !== usedAuto;
   const missingReasons = checks.filter((c) => !(exReasons[c.type] || "").trim());
   const needUsedReason = usedEdited && !usedReason.trim();
@@ -192,10 +193,11 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
     if (!canIssue) return;
     setIssuing(true);
     try {
+      const issuedAt = new Date().toISOString(); // 버튼을 눌렀을 때(렌더 중 아님)
       const snapshot = buildSnapshot({
         kind, shopName: "던휘트니스 삼성점", customerName, productName: product.name, productType: product.type,
         totalSessions: product.totalSessions, salePrice: Number(product.price) || 0, usedAuto, usedEditReason: usedReason,
-        validUntil: until, result, issuedAtLocal: kst(Date.now()),
+        validUntil: until, result, issuedAtLocal: kst(issuedAt),
       });
       await db.issueRefundRequest(product.id, kind, snapshot, DEFAULT_LINK_DAYS, checks.map((c) => ({ type: c.type, reason: exReasons[c.type].trim() })));
       flash("링크를 발행했어요. 링크와 안내 문자를 복사해서 보내주세요", 4000);
