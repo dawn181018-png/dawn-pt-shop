@@ -37,6 +37,9 @@ import { signLinkUrl } from "@/lib/pendingSale";
 import { reportError } from "@/lib/reportError";
 import PassTransferModal from "./PassTransferModal";
 import ContractDownload from "./ContractDownload";
+import RefundSheet, { recordStatus } from "./RefundSheet";
+import type { RefundRecord } from "@/lib/refundTypes";
+import { STATUS_LABEL as REFUND_STATUS_LABEL, type RefundKind } from "@/lib/refund";
 import { getCustomerWorkoutLogs, matchBodyPartTags } from "@/lib/workoutLog";
 import { CATALOG_CATEGORIES, CATEGORY_LABELS, isCountBased, categoryToProductType, formatCatalogSummary } from "@/lib/catalogCategory";
 import { toLocalDateStr, today, addDays, addMonths, fmtNum, parseNum, formatPhone, emptyToNull } from "@/lib/formatUtils";
@@ -1397,6 +1400,20 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 판매(이용권)마다 사진을 여러 장 붙일 수 있다. null = 표가 아직 없음(SQL 실행 전) → 버튼을 숨긴다.
   const [receipts, setReceipts] = useState<PaymentReceipt[] | null>(null);
   const [receiptView, setReceiptView] = useState<{ productId: string; title: string } | null>(null);
+  // 환불·다운그레이드 정산 안내서(대표 전용, 서류 단계) — 고객 상세의 판매내역을 열 때 불러온다. 표가 없으면(SQL 실행 전) null.
+  const [refundRecords, setRefundRecords] = useState<RefundRecord[] | null>(null);
+  const [refundSheet, setRefundSheet] = useState<{ productId: string; kind: RefundKind } | null>(null);
+  const reloadRefunds = () => { if (!isDelegate) db.listRefundRecords().then(setRefundRecords).catch(() => setRefundRecords(null)); };
+  useEffect(() => {
+    if (isDelegate || !(customerDetailId && customerDetailTab === "sales")) return;
+    reloadRefunds();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDelegate, customerDetailId, customerDetailTab]);
+  const refundsByProduct = useMemo(() => {
+    const map: Record<string, RefundRecord[]> = {};
+    (refundRecords || []).forEach((r) => { (map[r.productId] = map[r.productId] || []).push(r); });
+    return map;
+  }, [refundRecords]);
   const [receiptUploading, setReceiptUploading] = useState(false);
   const [receiptTarget, setReceiptTarget] = useState<{ productId: string; title: string } | null>(null);
   useEffect(() => {
@@ -4314,7 +4331,24 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                               <Fragment key={p.id}>
                               <tr className="ptm-row-clickable" onClick={() => openEditProduct(p)}>
                                 <td>{koDateY(toLocalDateStr(new Date(p.createdAt || Date.now())))}</td>
-                                <td>{p.name}{p.memo && <div className="ptm-sale-memo" title={p.memo}>{p.memo}</div>}</td>
+                                <td>{p.name}{p.memo && <div className="ptm-sale-memo" title={p.memo}>{p.memo}</div>}
+                                  {refundRecords !== null && !isDelegate && (() => {
+                                    const recs = refundsByProduct[p.id] || [];
+                                    const last = recs[recs.length - 1];
+                                    const st = last ? recordStatus(last) : null;
+                                    return (
+                                      <div className="rf-row-actions" onClick={(e) => e.stopPropagation()}>
+                                        {st && <button className={`rf-badge s-${st}`} onClick={() => setRefundSheet({ productId: p.id, kind: last.kind })}>{last.kind === "refund" ? "환불" : "다운그레이드"} · {REFUND_STATUS_LABEL[st]}</button>}
+                                        {st !== "issued" && st !== "submitted" && (
+                                          <>
+                                            <button className="ptm-res-btn rf-mini" onClick={() => setRefundSheet({ productId: p.id, kind: "refund" })}>환불</button>
+                                            <button className="ptm-res-btn rf-mini" onClick={() => setRefundSheet({ productId: p.id, kind: "downgrade" })}>다운그레이드</button>
+                                          </>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+                                </td>
                                 <td>{Number(p.listPrice ?? p.price ?? 0).toLocaleString()}원</td>
                                 <td>{Number(p.price || 0).toLocaleString()}원</td>
                                 <td>{paymentMethodLabel[p.paymentMethod] || "-"}</td>
@@ -5273,6 +5307,27 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       )}
 
       <input id="ptm-receipt-input" type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onReceiptFileChosen(e.currentTarget)} />
+      {refundSheet && !isDelegate && (() => {
+        const rp = products.find((x) => x.id === refundSheet.productId);
+        if (!rp) return null;
+        const rc = customers.find((c) => c.id === rp.customerId);
+        return (
+          <RefundSheet
+            key={`${rp.id}-${(refundsByProduct[rp.id] || []).length}`}
+            product={rp}
+            customerName={rc?.name ?? ""}
+            kind={refundSheet.kind}
+            records={refundsByProduct[rp.id] || []}
+            received={getPaidAmount(rp) + (collected[rp.id] || 0)}
+            usedAuto={reservations.filter((r) => r.productId === rp.id && countsAsUsed(r.status)).length}
+            isTransferredIn={passTransfers.some((t) => t.recipientProductId === rp.id)}
+            transferredOutSessions={passTransfers.filter((t) => t.sourceProductId === rp.id).reduce((sum, t) => sum + (Number(t.sessionsTransferred) || 0), 0)}
+            onClose={() => setRefundSheet(null)}
+            onChanged={reloadRefunds}
+            flash={flash}
+          />
+        );
+      })()}
       {receiptView && (
         <div className="ptm-overlay" onClick={() => setReceiptView(null)}>
           <div className="ptm-sheet ptm-receipt-sheet" onClick={(e) => e.stopPropagation()}>

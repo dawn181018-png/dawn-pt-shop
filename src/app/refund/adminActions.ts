@@ -19,3 +19,11 @@ export async function revealRefundAccount(requestId: string): Promise<{ ok: true
     return { ok: false, error: "계좌번호를 불러오지 못했어요" };
   }
 }
+
+// 발행 전 확인: 계좌번호 암호화 열쇠가 서버에 설정돼 있는지(없으면 고객이 제출할 수 없으므로 발행을 막는다). 값은 돌려주지 않는다.
+export async function refundKeyReady(): Promise<boolean> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || user.app_metadata?.role) return false;
+  return (process.env.REFUND_ACCOUNT_KEY || "").length >= 16;
+}

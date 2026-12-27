@@ -3,6 +3,7 @@ import { toSnake, toCamel, withEpochCreatedAt } from "@/lib/caseConvert";
 import type { DelegateSettlementRecord, ReservationStatusLog, SettlementAction, SettlementSnapshot } from "@/lib/delegateSettlement";
 import type { ReservationCancelLog } from "@/lib/cancelLogs";
 import type { SignatureAdminEntry } from "@/lib/adminSignature";
+import type { RefundRecord, RefundEventAction } from "@/lib/refundTypes";
 import type { Customer, Product, Reservation, CatalogItem, PayrollSettings, RenewalForecast, ContractSignature, PaymentEditLog, PaymentReceipt, PaymentCollection, PassTransfer, TransferRecipientInput, PendingSale, LessonDelegation, ReservationSeries } from "@/lib/types";
 import type { PayrollRate } from "@/lib/payroll";
 
@@ -416,6 +417,45 @@ export async function restoreProduct(id: string): Promise<Product> {
     throw new Error(error.message);
   }
   return mapProduct(data as Record<string, unknown>);
+}
+
+// ---------- refund_requests (환불·다운그레이드 정산 안내서 — 서류 단계, 이용권·결제는 건드리지 않음) ----------
+// 표가 아직 없으면(SQL 실행 전) null — 화면은 환불·다운그레이드 버튼 대신 "SQL 실행 필요" 안내를 보여준다.
+// 계좌번호 암호문(account_cipher)은 여기서 읽지 않는다(뒤 4자리만). 전체 보기는 서버 함수(revealRefundAccount)에서만.
+export async function listRefundRecords(): Promise<RefundRecord[] | null> {
+  const [req, ev, sub] = await Promise.all([
+    supabase.from("refund_requests").select("id, product_id, customer_id, kind, snapshot, token, expires_at, created_at").order("created_at", { ascending: true }),
+    supabase.from("refund_request_events").select("id, request_id, action, reason, detail, created_at").order("created_at", { ascending: true }),
+    supabase.from("refund_submissions").select("request_id, bank, account_last4, account_holder, privacy_agreed_at, content_agreed_at, signature_path, client_ip, user_agent, submitted_at"),
+  ]);
+  const err = req.error || ev.error || sub.error;
+  if (err) {
+    if (["PGRST205", "42P01"].includes(err.code || "")) return null;
+    throw new Error(err.message);
+  }
+  const events = (ev.data || []) as Record<string, unknown>[];
+  const subs = (sub.data || []) as Record<string, unknown>[];
+  return ((req.data || []) as Record<string, unknown>[]).map((r) => {
+    const s = subs.find((x) => x.request_id === r.id);
+    return {
+      id: r.id as string, productId: r.product_id as string, customerId: r.customer_id as string, kind: r.kind as RefundRecord["kind"],
+      snapshot: r.snapshot as RefundRecord["snapshot"], token: r.token as string, expiresAt: r.expires_at as string, createdAt: r.created_at as string,
+      events: events.filter((e) => e.request_id === r.id).map((e) => ({ id: e.id as string, action: e.action as RefundEventAction, reason: (e.reason as string | null) ?? null, detail: (e.detail as Record<string, unknown> | null) ?? null, createdAt: e.created_at as string })),
+      submission: s ? {
+        bank: s.bank as string, accountLast4: s.account_last4 as string, accountHolder: s.account_holder as string,
+        privacyAgreedAt: s.privacy_agreed_at as string, contentAgreedAt: s.content_agreed_at as string, signaturePath: s.signature_path as string,
+        clientIp: (s.client_ip as string | null) ?? null, userAgent: (s.user_agent as string | null) ?? null, submittedAt: s.submitted_at as string,
+      } : null,
+    };
+  });
+}
+export async function issueRefundRequest(productId: string, kind: RefundRecord["kind"], snapshot: RefundRecord["snapshot"], expiresDays: number, exceptions: { type: string; reason: string }[]): Promise<void> {
+  const { error } = await supabase.rpc("issue_refund_request", { p_product_id: productId, p_kind: kind, p_snapshot: snapshot, p_expires_days: expiresDays, p_exceptions: exceptions });
+  if (error) throw new Error(error.message);
+}
+export async function cancelRefundRequest(id: string, reason: string | null): Promise<void> {
+  const { error } = await supabase.rpc("cancel_refund_request", { p_id: id, p_reason: reason });
+  if (error) throw new Error(error.message);
 }
 
 // ---------- payment_receipts (결제 영수증 사진) ----------

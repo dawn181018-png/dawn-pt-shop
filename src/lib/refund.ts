@@ -219,10 +219,11 @@ export function settlementRows(s: Pick<RefundSnapshot, "kind" | "productName" | 
     rows.push(["사용분 공제", `− ${won(s.usageDeduction)}`]);
   } else {
     rows.push(["변경 전 상품", `${s.productName} (총 ${s.totalSessions}회)`]);
-    rows.push(["변경 후 상품", `총 ${s.newTotalSessions}회 × 회당 ${won(s.newUnitPrice ?? 0)}`]);
-    rows.push(["새 상품 금액", `− ${won(s.newProductTotal ?? 0)}`]);
+    const okN = (n: number | null | undefined) => n !== null && n !== undefined && Number.isFinite(n);
+    rows.push(["변경 후 상품", okN(s.newTotalSessions) && okN(s.newUnitPrice) ? `총 ${s.newTotalSessions}회 × 회당 ${won(s.newUnitPrice as number)}` : "-"]);
+    rows.push(["새 상품 금액", okN(s.newProductTotal) ? `− ${won(s.newProductTotal as number)}` : "-"]);
     rows.push(["사용한 횟수", `${s.usedSessions}회`]);
-    rows.push(["변경 후 남는 횟수", `${s.remainingAfter}회`]);
+    rows.push(["변경 후 남는 횟수", okN(s.remainingAfter) && okN(s.newTotalSessions) && (s.newTotalSessions as number) > 0 ? `${s.remainingAfter}회` : "-"]);
   }
   rows.push([`위약금 (${s.penaltyPct}%)`, `− ${won(s.penalty)}`]);
   rows.push(["최종 반환금", won(s.refundAmount)]);
