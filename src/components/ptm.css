@@ -1480,3 +1480,5 @@ body:has(.ptm-root) { background:#EEF2FA; }
 .rf-past { margin-top: 12px; }
 .rf-table .rf-total.rf-blocked b { color: var(--ink-dim); }
 .rf-table .ptm-sign-row b, .rf-root .ptm-sign-row b { word-break: keep-all; }
+/* 매출 계획: 이번달 실제 결제(양도 금액 포함)가 생긴 고객 표시 */
+.ptm-badge.sales-made, .ptm-fc-tag.sales-made { color: var(--teal); border-color: var(--teal); }

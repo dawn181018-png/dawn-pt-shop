@@ -2647,14 +2647,18 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 이번달 실제 등록금액·미수금은 회계관리·통계분석과 같은 공용 함수로 그 달 결제 줄을 만든 뒤 고객별로 더한다
   // (판매 줄 = 처음 받은 금액, 잔금 줄 = 그 달에 받은 잔금). 계산 방식(고객 단위 합산, 달성 판정)은 그대로다.
   const forecastMonthByCustomer = useMemo(() => {
-    const map: Record<string, { actual: number; unpaid: number }> = {};
-    buildPaymentRows(products, [], monthRange(forecastMonth), new Set(), firstPurchaseAt, collections).forEach((r) => {
-      const cur = map[r.customerId] || (map[r.customerId] = { actual: 0, unpaid: 0 });
+    // 양도로 생긴 이용권(양도 금액이 입력된 것)도 실제 결제로 보고 받은 사람(양수인)의 이번달 등록금액에 들어간다.
+    // 금액 합계는 전과 같고, 그중 양도 금액이 얼마인지만 따로 세어 "매출발생 · 양도"로 표시한다.
+    const map: Record<string, { actual: number; unpaid: number; transfer: number }> = {};
+    const transferIds = new Set(passTransfers.map((t) => t.recipientProductId));
+    buildPaymentRows(products, [], monthRange(forecastMonth), transferIds, firstPurchaseAt, collections).forEach((r) => {
+      const cur = map[r.customerId] || (map[r.customerId] = { actual: 0, unpaid: 0, transfer: 0 });
       cur.actual += r.paid;
       cur.unpaid += r.unpaid;
+      if (r.isTransfer) cur.transfer += r.paid;
     });
     return map;
-  }, [products, forecastMonth, firstPurchaseAt, collections]);
+  }, [products, forecastMonth, firstPurchaseAt, collections, passTransfers]);
 
   const forecastRows = useMemo(() => {
     return customers
@@ -2681,6 +2685,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         // 지난 달 판매 건의 잔금을 이번 달에 받았으면 그 금액도 이번 달 등록금액에 들어간다(받은 날 기준).
         const actual = forecastMonthByCustomer[c.id]?.actual || 0;
         const unpaid = forecastMonthByCustomer[c.id]?.unpaid || 0;
+        const transferActual = forecastMonthByCustomer[c.id]?.transfer || 0;
         const expectedSessions = f ? f.expectedSessions : null;
         const expectedAmount = f ? Number(f.expectedAmount || 0) : 0;
         const gap = Math.max(0, expectedAmount - actual);
@@ -2691,7 +2696,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
           forecastId: f ? f.id : null, customerId: c.id, customerName: c.name, customerPhone: c.phone,
           totalSummary, remainSummary, remainDetail, ticketCount, activeTicketCount, totalRemain, timeSlotLabel, weeklyAvgLabel, recentVisits,
           expectedSessions, expectedAmount, note: f ? f.note : "",
-          actual, unpaid, gap, achieved: !isClosed && expectedAmount > 0 && actual >= expectedAmount,
+          actual, unpaid, transferActual, gap, achieved: !isClosed && expectedAmount > 0 && actual >= expectedAmount,
           status, carriedFrom: carriedFromLabel(f),
         };
       })
@@ -3603,6 +3608,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                     <span className="ptm-fc-cell-name">
                       <span className="ptm-fc-name-text">{r.customerName}</span>
                       {tag && <span className={`ptm-fc-tag${r.status === "missed" ? " missed" : ""}`}>{tag}</span>}
+                      {r.actual > 0 && <span className="ptm-fc-tag sales-made">{r.transferActual > 0 ? "양도 매출" : "매출발생"}</span>}
                     </span>
                     <span className="ptm-fc-cell-hold">{shortHoldLabel(activeNames)}</span>
                     <span className="num">{r.totalRemain !== null ? `${r.totalRemain}회` : "-"}</span>
@@ -3631,6 +3637,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                           {r.status === "missed" && <> <span className="ptm-badge unpaid">실패</span></>}
                           {r.status === "postponed" && <> <span className="ptm-badge">연기 → {forecastMonthLabel(nextForecastMonth(forecastMonth))}</span></>}
                           {r.carriedFrom && <> <span className="ptm-badge forecast">{r.carriedFrom}에서 이월</span></>}
+                          {r.actual > 0 && <> <span className="ptm-badge sales-made">매출발생{r.transferActual > 0 ? " · 양도" : ""}</span></>}
                         </td>
                         <td>{r.customerPhone || "-"}</td>
                         <td title={visitTitle}>{r.timeSlotLabel}</td>
@@ -3641,6 +3648,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                         <td>{r.expectedAmount > 0 ? `${r.expectedAmount.toLocaleString()}원` : "-"}</td>
                         <td style={r.actual > 0 ? { color: "var(--teal)" } : {}}>
                           {r.actual > 0 || r.unpaid > 0 ? `${r.actual.toLocaleString()}원` : "-"}
+                          {r.transferActual > 0 && <div style={{ color: "var(--ink-dim)", fontSize: 11.5 }}>양도 {r.transferActual.toLocaleString()}원 포함</div>}
                           {r.unpaid > 0 && <div style={{ color: "var(--coral)", fontSize: 11.5 }}>미수 {r.unpaid.toLocaleString()}원</div>}
                         </td>
                         <td style={r.expectedAmount > 0 && r.gap > 0 ? { color: "var(--coral)" } : {}}>{r.expectedAmount > 0 ? `${r.gap.toLocaleString()}원` : "-"}</td>
