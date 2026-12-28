@@ -22,6 +22,8 @@ const kst = (iso: string | number) => {
   return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+// 금액 입력칸은 1,000단위 쉼표로 보여주고, 저장·계산은 숫자만 쓴다
+const withComma = (s: string) => (s === "" ? "" : Number(s).toLocaleString("ko-KR"));
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 const ACTION_LABEL: Record<string, string> = { issued: "발행", exception_approved: "예외 승인", cancelled: "취소", submitted: "고객 제출" };
 
@@ -238,7 +240,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
                 <span className="rf-muted">자동 {usedAuto}회 = 레슨 기록 {usedLessons}회{usedAuto - usedLessons > 0 ? ` + 직접 조정 ${usedAuto - usedLessons}회` : ""}{transferredOutSessions > 0 ? ` (양도 ${transferredOutSessions}회 제외)` : ""}</span>
               </label>
               <label>1회 정상 단가(원)
-                <input className="rf-in" inputMode="numeric" value={unit} onChange={(e) => setUnit(e.target.value.replace(/[^\d]/g, ""))} />
+                <input className="rf-in" inputMode="numeric" value={withComma(unit)} onChange={(e) => setUnit(e.target.value.replace(/[^\d]/g, ""))} />
                 <span className="rf-muted">계약서 기준 {formatWon(CONTRACT_NORMAL_UNIT_PRICE)}</span>
               </label>
               <label>위약금 %
@@ -251,7 +253,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
                     <input className="rf-in" inputMode="numeric" value={newTotal} placeholder="예: 20" onChange={(e) => setNewTotal(e.target.value.replace(/[^\d]/g, ""))} />
                   </label>
                   <label>새 상품 회당 가격(원)
-                    <input className="rf-in" inputMode="numeric" value={newUnit} placeholder="예: 60000" onChange={(e) => setNewUnit(e.target.value.replace(/[^\d]/g, ""))} />
+                    <input className="rf-in" inputMode="numeric" value={withComma(newUnit)} placeholder="예: 60,000" onChange={(e) => setNewUnit(e.target.value.replace(/[^\d]/g, ""))} />
                   </label>
                 </>
               )}
