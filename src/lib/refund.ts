@@ -2,7 +2,7 @@
 // 계산식(2026-12-27 대표 승인):
 //   위약금        = 위약금 기준 금액(= 실제로 받은 금액, A안) × 위약금 % — 원 단위 버림
 //   환불 반환금    = 받은 금액 − (사용 횟수 × 정상 단가) − 위약금
-//   다운그레이드   = 받은 금액 − (새 총 횟수 × 새 회당 가격) − 위약금, 변경 후 남는 횟수 = 새 총 횟수 − 사용 횟수
+//   다운그레이드   = 받은 금액 − (새 총 횟수 × 새 회당 가격) − 위약금, 변경 확정 횟수 = 새 총 횟수(그중 앞으로 이용 = 새 총 횟수 − 사용 횟수)
 // 반환금이 0 이하이면 발행할 수 없다. 사용 횟수가 새 총 횟수보다 크면 다운그레이드할 수 없다.
 import { CONTRACT_SECTIONS, CONTRACT_VERSION } from "@/lib/contract";
 
@@ -232,8 +232,10 @@ export function settlementRows(s: Pick<RefundSnapshot, "kind" | "productName" | 
     const okN = (n: number | null | undefined) => n !== null && n !== undefined && Number.isFinite(n);
     rows.push(["변경 후 상품", okN(s.newTotalSessions) && okN(s.newUnitPrice) ? `총 ${s.newTotalSessions}회 × 회당 ${won(s.newUnitPrice as number)}` : "-"]);
     rows.push(["새 상품 금액", okN(s.newProductTotal) ? `− ${won(s.newProductTotal as number)}` : "-"]);
-    rows.push(["사용한 횟수", `${s.usedSessions}회`]);
-    rows.push(["변경 후 남는 횟수", okN(s.remainingAfter) && okN(s.newTotalSessions) && (s.newTotalSessions as number) > 0 ? `${s.remainingAfter}회` : "-"]);
+    rows.push(["지금까지 사용한 횟수", `${s.usedSessions}회`]);
+    // 쓰던 도중에 바꾸는 고객도 있어서 "남는 횟수"가 아니라 "변경으로 확정되는 총 횟수"를 보여주고, 사용분·앞으로 이용할 횟수를 함께 적는다
+    rows.push(["변경 확정 횟수", okN(s.remainingAfter) && okN(s.newTotalSessions) && (s.newTotalSessions as number) > 0
+      ? `총 ${s.newTotalSessions}회 (사용 ${s.usedSessions}회 포함 · 앞으로 ${s.remainingAfter}회)` : "-"]);
   }
   rows.push([`위약금 (${s.penaltyPct}%)`, `− ${won(s.penalty)}`]);
   rows.push(["최종 반환금", won(s.refundAmount)]);

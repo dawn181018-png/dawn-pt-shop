@@ -263,7 +263,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
             <div className="rf-label">계산 결과</div>
             <div className="ptm-sign-summary rf-table">
               {settlementRows({ ...result, kind, productName: product.name, totalSessions: product.totalSessions, penaltyPct: Number.isFinite(result.penaltyPct) ? result.penaltyPct : 0 }).map(([k, v], i, arr) => (
-                <div key={k} className={`ptm-sign-row${i === arr.length - 1 ? " rf-total" : ""}`}><span>{k}</span><b>{v}</b></div>
+                <div key={k} className={`ptm-sign-row${i === arr.length - 1 ? ` rf-total${result.blockers.length ? " rf-blocked" : ""}` : ""}`}><span>{k}</span><b>{i === arr.length - 1 && result.blockers.length ? `${v} (발행 불가)` : v}</b></div>
               ))}
             </div>
             {result.warnings.map((w) => <div key={w} className="rf-warn">⚠ {w}</div>)}

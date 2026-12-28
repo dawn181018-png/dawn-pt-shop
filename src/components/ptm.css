@@ -1478,3 +1478,5 @@ body:has(.ptm-root) { background:#EEF2FA; }
 .rf-events { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; list-style: disc; }
 .rf-cancel { margin-top: 10px; }
 .rf-past { margin-top: 12px; }
+.rf-table .rf-total.rf-blocked b { color: var(--ink-dim); }
+.rf-table .ptm-sign-row b, .rf-root .ptm-sign-row b { word-break: keep-all; }
