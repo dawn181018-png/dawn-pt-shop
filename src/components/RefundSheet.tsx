@@ -151,7 +151,8 @@ type Props = {
   kind: RefundKind;
   records: RefundRecord[];     // 이 상품의 기록(오래된 것부터)
   received: number;            // 실제로 받은 금액(처음 결제 + 잔금)
-  usedAuto: number;            // 완료 + 노쇼 레슨 수
+  usedAuto: number;            // 자동 사용 횟수(이용권 사용 횟수 − 양도로 넘긴 횟수)
+  usedLessons: number;         // 그중 완료·노쇼 레슨 기록 수
   isTransferredIn: boolean;
   transferredOutSessions: number;
   onClose: () => void;
@@ -159,7 +160,7 @@ type Props = {
   flash: (m: string, ms?: number) => void;
 };
 
-export default function RefundSheet({ product, customerName, kind: initialKind, records, received, usedAuto, isTransferredIn, transferredOutSessions, onClose, onChanged, flash }: Props) {
+export default function RefundSheet({ product, customerName, kind: initialKind, records, received, usedAuto, usedLessons, isTransferredIn, transferredOutSessions, onClose, onChanged, flash }: Props) {
   const active = [...records].reverse().find((r) => ["issued", "submitted"].includes(recordStatus(r)));
   const past = [...records].reverse().filter((r) => r !== active);
   const [kind, setKind] = useState<RefundKind>(initialKind);
@@ -234,7 +235,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
             <div className="rf-grid">
               <label>사용 횟수{usedEdited && <span className="rf-edited">수정함</span>}
                 <input className="rf-in" inputMode="numeric" value={used} onChange={(e) => setUsed(e.target.value.replace(/[^\d]/g, ""))} />
-                <span className="rf-muted">완료·노쇼 레슨 자동 {usedAuto}회</span>
+                <span className="rf-muted">자동 {usedAuto}회 = 레슨 기록 {usedLessons}회{usedAuto - usedLessons > 0 ? ` + 직접 조정 ${usedAuto - usedLessons}회` : ""}{transferredOutSessions > 0 ? ` (양도 ${transferredOutSessions}회 제외)` : ""}</span>
               </label>
               <label>1회 정상 단가(원)
                 <input className="rf-in" inputMode="numeric" value={unit} onChange={(e) => setUnit(e.target.value.replace(/[^\d]/g, ""))} />

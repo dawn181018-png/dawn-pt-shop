@@ -39,7 +39,7 @@ import PassTransferModal from "./PassTransferModal";
 import ContractDownload from "./ContractDownload";
 import RefundSheet, { recordStatus } from "./RefundSheet";
 import type { RefundRecord } from "@/lib/refundTypes";
-import { STATUS_LABEL as REFUND_STATUS_LABEL, type RefundKind } from "@/lib/refund";
+import { STATUS_LABEL as REFUND_STATUS_LABEL, autoUsedSessions, type RefundKind } from "@/lib/refund";
 import { getCustomerWorkoutLogs, matchBodyPartTags } from "@/lib/workoutLog";
 import { CATALOG_CATEGORIES, CATEGORY_LABELS, isCountBased, categoryToProductType, formatCatalogSummary } from "@/lib/catalogCategory";
 import { toLocalDateStr, today, addDays, addMonths, fmtNum, parseNum, formatPhone, emptyToNull } from "@/lib/formatUtils";
@@ -5319,7 +5319,11 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             kind={refundSheet.kind}
             records={refundsByProduct[rp.id] || []}
             received={getPaidAmount(rp) + (collected[rp.id] || 0)}
-            usedAuto={reservations.filter((r) => r.productId === rp.id && countsAsUsed(r.status)).length}
+            {...(() => {
+              const tOut = passTransfers.filter((t) => t.sourceProductId === rp.id).reduce((sum, t) => sum + (Number(t.sessionsTransferred) || 0), 0);
+              const a = autoUsedSessions({ productUsed: rp.usedSessions || 0, lessonCount: reservations.filter((r) => r.productId === rp.id && countsAsUsed(r.status)).length, transferredOut: tOut });
+              return { usedAuto: a.auto, usedLessons: a.lessons };
+            })()}
             isTransferredIn={passTransfers.some((t) => t.recipientProductId === rp.id)}
             transferredOutSessions={passTransfers.filter((t) => t.sourceProductId === rp.id).reduce((sum, t) => sum + (Number(t.sessionsTransferred) || 0), 0)}
             onClose={() => setRefundSheet(null)}

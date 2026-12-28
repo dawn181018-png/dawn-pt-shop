@@ -2,7 +2,7 @@
 // 위약금 = 실제로 받은 금액 × % (원 단위 버림), 반환금 = 받은 금액 − 사용분(또는 새 상품 금액) − 위약금.
 import {
   computeSettlement, contractChecks, validUntil, refundStatus, isValidRefundToken, holderDiffers, maskAccount, accountLast4,
-  onlyDigits, isValidAccountNumber, CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, contractRefundClauses, buildSnapshot, settlementRows, guideMessage,
+  onlyDigits, isValidAccountNumber, autoUsedSessions, CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, contractRefundClauses, buildSnapshot, settlementRows, guideMessage,
 } from "@/lib/refund";
 import { CONTRACT_SECTIONS } from "@/lib/contract";
 import { encryptAccount, decryptAccount, MissingRefundKeyError } from "@/lib/refundCrypto";
@@ -117,5 +117,15 @@ process.env.REFUND_ACCOUNT_KEY = "test-only-key-0123456789abcdef";
 let tamper = false;
 try { decryptAccount(parts.join(":")); } catch { tamper = true; }
 show("암호문이 바뀌면 거부", tamper);
+
+// 사용 횟수 자동 계산: 이용권 사용 횟수 − 양도로 넘긴 횟수(레슨 기록보다 작아지지 않음)
+let a = autoUsedSessions({ productUsed: 12, lessonCount: 12, transferredOut: 0 });
+show("자동: 레슨 12회 = 사용 12회", a.auto === 12 && a.adjusted === 0);
+a = autoUsedSessions({ productUsed: 10, lessonCount: 3, transferredOut: 0 });
+show("자동: 앱 쓰기 전 사용·직접 조정 포함 10회(레슨 3 + 조정 7)", a.auto === 10 && a.lessons === 3 && a.adjusted === 7);
+a = autoUsedSessions({ productUsed: 15, lessonCount: 10, transferredOut: 5 });
+show("자동: 양도로 넘긴 5회는 빼고 10회", a.auto === 10 && a.adjusted === 0);
+a = autoUsedSessions({ productUsed: 2, lessonCount: 4, transferredOut: 0 });
+show("자동: 레슨 기록보다 작아지지 않음", a.auto === 4);
 
 if (fail) { console.log(`\n${fail}개 실패`); process.exit(1); }

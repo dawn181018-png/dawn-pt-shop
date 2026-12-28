@@ -119,6 +119,16 @@ export function computeSettlement(i: SettlementInput): SettlementResult {
   };
 }
 
+// ---- 사용 횟수 자동 계산(대표가 적기 전에 미리 채워지는 값) ----
+// 이용권에 기록된 "사용 횟수"(잔여 계산에 쓰는 바로 그 숫자 — 완료·노쇼 레슨 + 직접 조정 + 앱 쓰기 전 사용분)에서
+// 다른 사람에게 양도로 넘긴 횟수만 뺀 값. 레슨 기록 수보다 작아지지는 않게 한다.
+export function autoUsedSessions(args: { productUsed: number; lessonCount: number; transferredOut: number }): { auto: number; lessons: number; adjusted: number } {
+  const lessons = Math.max(0, Math.floor(Number(args.lessonCount) || 0));
+  const own = Math.max(0, Math.floor(Number(args.productUsed) || 0) - Math.max(0, Math.floor(Number(args.transferredOut) || 0)));
+  const auto = Math.max(lessons, own);
+  return { auto, lessons, adjusted: auto - lessons };
+}
+
 // ---- 계약서 조항 확인: 양도받은 이용권 / 유효기간 ----
 const DAY = 86400000;
 // 유효기간 마지막 날(YYYY-MM-DD): 끝나는 날이 저장돼 있으면 그 날, 아니면 계약서 1조대로 시작일 + 총 횟수 × 4일.
