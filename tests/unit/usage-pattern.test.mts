@@ -61,23 +61,34 @@ show("건3 월 평균(공백 포함) = 24 ÷ (295/30.4375) = 2.48", near(s3.mont
 show("건3 공백 제외(레슨 있던 달 1,2,3,9,10 = 5개월) = 4.8", s3.activeMonths === 5 && near(s3.monthlyLessonsActive, 24 / 5), `${s3.activeMonths}`);
 show("건3 최근 90일 레슨 0회(10/26 이후 없음)… 실제 레슨 수", s3.recentLessons === L3.filter((l) => l.date >= "2026-10-01").length);
 
-// 비교 집단: 1년 이상 회원 A(주 2회 꼴 2년), B(주 1회 꼴 400일), 1년 미만 C, 본인(c1)은 제외
-const A = series("A", "pa", 50000, "2025-01-01", 210, 3.5 as unknown as number); // 3.5일 간격 → 735일
-const B = series("B", "pb", 70000, "2025-06-01", 58, 7);  // 7일 간격 → 400일
-const C = series("C", "pc", 60000, "2026-05-01", 20, 7);  // 134일
-const all = [...A, ...B, ...C, ...L1];
-const co = cohortStats({ lessons: all, excludeCustomerId: "c1", atDays: 182 });
-const within = (ls: Lesson[], days: number) => { const f = ls.map((l) => l.date).sort()[0]; const until = new Date(Date.parse(`${f}T00:00:00Z`) + (days - 1) * 864e5).toISOString().slice(0, 10); return ls.filter((l) => l.date <= until); };
-const a182 = within(A, 182).length, b182 = within(B, 182).length;
-show("비교 집단 2명(C·본인 제외)", co.count === 2 && co.atCount === 2, `${co.count}`);
-show("같은 182일까지 평균 레슨 = (A+B)/2", near(co.avgLessonsAt, (a182 + b182) / 2), `${co.avgLessonsAt} vs ${(a182 + b182) / 2}`);
-show("같은 182일까지 평균 금액", near(co.avgAmountAt, (a182 * 50000 + b182 * 70000) / 2, 1));
-const a365 = within(A, 365).length, b365 = within(B, 365).length;
-show("첫 12개월 평균 레슨·금액", near(co.avgLessons12, (a365 + b365) / 2) && near(co.avgAmount12, (a365 * 50000 + b365 * 70000) / 2, 1), `${co.avgLessons12}`);
+// 건 5: 예전 시스템 계약을 옮겨 적은 회원 — 2025-07-01 시작 50회권(1회 4만, 사용 50 직접 입력, 예약 기록 없음) + 2026-07-01 시작 30회권(1회 5만, 사용 12 = 기록 완료 10 + 노쇼 1 + 직접 1)
+const p5a = prod("p5a", "c5", 50, 2000000, 2000000, "2026-12-01", 50, { startDate: "2025-07-01" } as Partial<Product>); // 12월에 옮겨 적음
+const p5b = prod("p5b", "c5", 30, 1500000, 1500000, "2026-07-01", 12);
+const L5: Lesson[] = [...series("c5", "p5b", 50000, "2026-07-03", 10, 10), { customerId: "c5", productId: "p5b", date: "2026-08-20", status: "noshow", unitPrice: 50000 }];
+const s5 = summarizeMember({ lessons: L5, products: [p5a, p5b], collected: {}, today: T, hasRemaining: true });
+const span5 = (Date.UTC(2026, 11, 29) - Date.UTC(2025, 6, 1)) / 864e5 + 1; // 547일
+show("건5 직접 입력분 = 50 + (12 − 기록 11) = 51회, 금액 50×4만 + 1×5만 = 2,050,000", s5.manualCount === 51 && s5.manualAmount === 2050000, `${s5.manualCount} ${s5.manualAmount}`);
+show("건5 사용 합계 = 완료 10 + 직접 51 = 61회, 금액 2,550,000", s5.usedCount === 61 && s5.lessonAmount === 2550000 && s5.recordedAmount === 500000);
+show("건5 시작 = 옮겨 적은 이용권 시작일 2025-07-01(입력한 날 아님)", s5.start === "2025-07-01" && s5.startBasis === "pass" && s5.spanDays === span5, `${s5.start} ${s5.spanDays}`);
+show("건5 월 평균 = 61 ÷ (547/30.4375) = 3.39회", near(s5.monthlyLessons, 61 / (span5 / DAYS_PER_MONTH)), `${s5.monthlyLessons}`);
+show("건5 평균 단가 = 2,550,000 ÷ 61", near(s5.avgUnit, 2550000 / 61, 1));
+show("건5 공백 제외 값은 직접 입력분이 있으면 안 보임", s5.monthlyLessonsActive === null);
+const pr5 = passRows({ products: [p5a, p5b], lessons: L5, collected: {}, transferIds: new Set() });
+show("건5 이용권 순서 = 시작일 최신순(2026-07 → 2025-07), 직접 입력 50 / 1", pr5[0].id === "p5b" && pr5[0].manualCount === 1 && pr5[1].manualCount === 50 && pr5[1].purchaseDate === "2025-07-01");
+const s5t = summarizeMember({ lessons: L5, products: [p5a, p5b], collected: {}, today: T, hasRemaining: true, transferredOut: { p5a: 10 } });
+show("건5 양도로 10회 넘겼으면 직접 입력분 41회", s5t.manualCount === 41, `${s5t.manualCount}`);
+const p5x = { ...p5a, archivedAt: "2026-12-20T00:00:00Z" } as Product;
+show("건5 보관된 이용권의 직접 입력분은 안 셈", summarizeMember({ lessons: L5, products: [p5x, p5b], collected: {}, today: T, hasRemaining: true }).manualCount === 1);
+
+// 비교 집단: 이용 기간 1년 이상인 다른 회원만, 월 평균끼리
+const co = cohortStats([s1, s2, s3, s5]);
+show("비교 집단 = 1년 이상(건5)만 1명", co.count === 1 && near(co.avgMonthlyLessons, s5.monthlyLessons!) && near(co.avgMonthlyAmount, s5.monthlyAmount!, 1), `${co.count}`);
+const co2 = cohortStats([s5, s5t]);
+show("비교 집단 2명 평균 = 두 월 평균의 평균", near(co2.avgMonthlyLessons, (s5.monthlyLessons! + s5t.monthlyLessons!) / 2));
 show("표본 5명 미만 표시", co.small);
-show("비교 결과에 이름·회원 id 없음", !JSON.stringify(co).match(/"A"|"B"|"C"|c1/));
+show("비교 결과에 이름·회원 id 없음", !JSON.stringify(co).match(/c\d/));
 const pace = paceLine(s1, co)!;
-const diff = 30 / (182 / DAYS_PER_MONTH) - ((a182 + b182) / 2) / (182 / DAYS_PER_MONTH);
+const diff = s1.monthlyLessons! - s5.monthlyLessons!;
 show("페이스 한 줄", pace.includes(diff > 0 ? "많이" : "적게") && pace.includes(String(Math.round(Math.abs(diff) * 10) / 10)), pace);
 
 // 재등록 제안·유효기간: 월 6회 × 12 = 72회 → 유효 288일 < 소진 365일 → 경고
@@ -93,5 +104,5 @@ show("회당 42,000 입력: 3,024,000 / 월 252,000", sim2.total === 3024000 && 
 // 깨지지 않기: 레슨·이용권 없는 신규
 const s0 = summarizeMember({ lessons: [], products: [], collected: {}, today: T, hasRemaining: false });
 show("신규(기록 없음)도 오류 없이 데이터 부족", s0.start === null && s0.insufficient && forecasts(s0).length === 0);
-show("비교 집단 없음도 오류 없음", cohortStats({ lessons: [], excludeCustomerId: "x", atDays: 30 }).count === 0);
+show("비교 집단 없음도 오류 없음", cohortStats([]).count === 0 && paceLine(s1, cohortStats([])) === null);
 if (fail) { console.log(`${fail}개 실패`); process.exit(1); }

@@ -46,9 +46,9 @@ export default function UsagePatternCard({ summary: s, passes, bars, forecasts, 
       <button className="up-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <div className="up-head-title">이용 패턴·재등록 제안 {refundInProgress && <span className="up-flag">환불/변경 진행 중인 이용권 있음</span>}</div>
         <div className="up-head-nums">
-          <span><b>{s.insufficient ? r1(s.doneCount / months) : r1(s.monthlyLessons)}</b>회/월</span>
+          <span><b>{s.insufficient ? r1(s.usedCount / months) : r1(s.monthlyLessons)}</b>회/월</span>
           <span><b>{man(s.insufficient ? s.lessonAmount / months : s.monthlyAmount ?? 0)}</b>/월</span>
-          <span>12개월 예상 <b>{lo !== null && hi !== null ? (lo === hi ? man(lo) : `${man(lo)}~${man(hi)}`) : "데이터 부족"}</b></span>
+          <span>12개월 예상 <b>{lo !== null && hi !== null ? (man(lo) === man(hi) ? man(lo) : `${man(lo)}~${man(hi)}`) : "데이터 부족"}</b></span>
         </div>
         {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
       </button>
@@ -60,18 +60,20 @@ export default function UsagePatternCard({ summary: s, passes, bars, forecasts, 
             <div className="up-sec-title">이용 요약</div>
             <div className="up-stats">
               <div><b>{r1(s.spanMonths)}</b><span>이용 기간(개월)</span></div>
-              <div><b>{s.doneCount}</b><span>완료 레슨</span></div>
+              <div><b>{s.usedCount}</b><span>사용 횟수{s.manualCount > 0 ? ` (기록 ${s.doneCount} + 직접 입력 ${s.manualCount})` : ""}</span></div>
               <div><b>{won(s.totalPaid)}</b><span>총 결제금액</span></div>
               <div><b>{won(s.avgUnit)}</b><span>평균 1회 단가</span></div>
             </div>
             <div className="up-rows">
               <div className="up-row"><span>월 평균 레슨 · 금액 (전체 기간)</span><b>{r1(s.monthlyLessons)}회 · {won(s.monthlyAmount)}</b></div>
               <div className="up-row"><span>월 평균 레슨 · 금액 (최근 3개월)</span><b>{r1(s.monthlyLessonsRecent)}회 · {won(s.monthlyAmountRecent)}</b></div>
-              <div className="up-row sub"><span>참고: 레슨 없던 달 빼면</span><span>{r1(s.monthlyLessonsActive)}회/월 (레슨 있던 달 {s.activeMonths}개월)</span></div>
+              {s.monthlyLessonsActive !== null && <div className="up-row sub"><span>참고: 레슨 없던 달 빼면</span><span>{r1(s.monthlyLessonsActive)}회/월 (레슨 있던 달 {s.activeMonths}개월)</span></div>}
+              {s.manualCount > 0 && <div className="up-row sub"><span>직접 입력한 사용분(예전 계약 등)</span><span>{s.manualCount}회 · {won(s.manualAmount)}</span></div>}
             </div>
             <div className="up-note">
-              기간 {dot(s.start)}({s.startBasis === "lesson" ? "첫 완료 레슨" : s.startBasis === "payment" ? "첫 결제" : "-"}) ~ {dot(s.end)}({s.endBasis === "today" ? "오늘, 남은 이용권 있음" : s.endBasis === "lastLesson" ? "마지막 레슨, 이용권 소진" : "-"}) · 쉰 기간 포함 · 최근 3개월 = 오늘부터 90일
-              <br />레슨 금액은 통계분석 &ldquo;세션 매출&rdquo;과 같은 기준: 완료 레슨만 · 1회 = 판매가 ÷ 총 횟수(서비스 포함) · 노쇼 {s.noshowCount}회는 금액·횟수에서 제외 · 양도받은 이용권은 양도 금액 기준 · 보관된 이용권의 레슨도 포함 · 결제금액은 미수금 제외
+              기간 {dot(s.start)}({s.startBasis === "lesson" ? "첫 완료 레슨" : s.startBasis === "pass" ? "직접 입력한 이용권 시작일" : s.startBasis === "payment" ? "첫 결제" : "-"}) ~ {dot(s.end)}({s.endBasis === "today" ? "오늘, 남은 이용권 있음" : s.endBasis === "lastLesson" ? "마지막 레슨, 이용권 소진" : "-"}) · 쉰 기간 포함 · 최근 3개월 = 오늘부터 90일
+              <br />사용 횟수 = 이용권에 적힌 사용 횟수(예약 기록 + 직접 입력, 양도로 넘긴 횟수 제외) · 1회 = 판매가 ÷ 총 횟수(서비스 포함) · 노쇼 {s.noshowCount}회는 제외 · 결제금액은 미수금 제외
+              <br />예약 기록 완료 {s.doneCount}회 · {won(s.recordedAmount)}은 통계분석 &ldquo;세션 매출&rdquo;과 같은 숫자예요. 직접 입력분은 날짜가 없어 월별 그래프·최근 3개월에는 안 들어가요.
             </div>
           </div>
 
@@ -82,10 +84,10 @@ export default function UsagePatternCard({ summary: s, passes, bars, forecasts, 
               <div key={p.id} className="up-pass">
                 <div className="up-pass-top"><b>{p.name}</b>{p.isTransfer && <span className="up-tag">양도받음</span>}<span className="up-muted">{dot(p.purchaseDate)} 구매</span></div>
                 <div className="up-pass-line">
-                  {p.type === "session" ? `${p.totalSessions}회` : "기간권"} · {won(p.received)} · 1회 {won(p.unit)} · 완료 {p.doneCount}회
+                  {p.type === "session" ? `${p.totalSessions}회` : "기간권"} · {won(p.received)} · 1회 {won(p.unit)} · 사용 {p.doneCount + p.manualCount}회{p.manualCount > 0 ? ` (기록 ${p.doneCount} + 직접 입력 ${p.manualCount})` : ""}
                 </div>
                 <div className="up-pass-line up-muted">
-                  {p.firstUse ? `${dot(p.firstUse)}~${dot(p.lastUse)} · 월 평균 ${r1(p.monthlyAvg)}회` : "아직 사용 안 함"} · 구매한 달 {p.firstMonthCount}회 사용
+                  {p.firstUse ? `기록 ${dot(p.firstUse)}~${dot(p.lastUse)}${p.monthlyAvg !== null ? ` · 월 평균 ${r1(p.monthlyAvg)}회` : ""} · 시작한 달 ${p.firstMonthCount}회` : p.manualCount > 0 ? "예약 기록 없음(직접 입력)" : "아직 사용 안 함"}
                 </div>
               </div>
             ))}
@@ -109,7 +111,7 @@ export default function UsagePatternCard({ summary: s, passes, bars, forecasts, 
 
           {s.insufficient ? (
             <div className="up-warn">
-              데이터가 부족해 예측이 불안정합니다 (이용 {r1(s.spanMonths)}개월 · 완료 {s.doneCount}회 — 예측은 {MIN_SPAN_MONTHS}개월 이상, {MIN_LESSONS}회 이상부터 보여드려요). 지금까지의 실제 이용량만 참고하세요.
+              데이터가 부족해 예측이 불안정합니다 (이용 {r1(s.spanMonths)}개월 · 사용 {s.usedCount}회 — 예측은 {MIN_SPAN_MONTHS}개월 이상, {MIN_LESSONS}회 이상부터 보여드려요). 지금까지의 실제 이용량만 참고하세요.
             </div>
           ) : (
             <>
@@ -129,14 +131,13 @@ export default function UsagePatternCard({ summary: s, passes, bars, forecasts, 
                 {cohort.small && <div className="up-warn">표본이 적어 참고만 하세요 (비교 회원 {cohort.count}명, {SMALL_SAMPLE}명 미만)</div>}
                 {cohort.count > 0 && (
                   <div className="up-rows">
-                    <div className="up-row"><span>같은 시점({s.spanDays}일째)까지 이 회원</span><b>{s.doneCount}회 · {won(s.lessonAmount)}</b></div>
-                    <div className="up-row"><span>같은 시점까지 비교 평균 ({cohort.atCount}명)</span><b>{cohort.atCount ? `${r1(cohort.avgLessonsAt)}회 · ${won(cohort.avgAmountAt)}` : "-"}</b></div>
-                    <div className="up-row"><span>비교 회원 첫 12개월 월 평균</span><b>{r1((cohort.avgLessons12 ?? 0) / 12)}회 · {won((cohort.avgAmount12 ?? 0) / 12)}</b></div>
-                    <div className="up-row sub"><span>(첫 12개월 합계 평균)</span><span>{r1(cohort.avgLessons12)}회 · {won(cohort.avgAmount12)}</span></div>
+                    <div className="up-row"><span>이 회원 월 평균</span><b>{r1(s.monthlyLessons)}회 · {won(s.monthlyAmount)}</b></div>
+                    <div className="up-row"><span>1년 이상 회원 월 평균</span><b>{r1(cohort.avgMonthlyLessons)}회 · {won(cohort.avgMonthlyAmount)}</b></div>
+                    <div className="up-row sub"><span>1년으로 치면</span><span>{r1((cohort.avgMonthlyLessons ?? 0) * 12)}회 · {won((cohort.avgMonthlyAmount ?? 0) * 12)}</span></div>
                   </div>
                 )}
                 {pace && <div className="up-pace">{pace}</div>}
-                <div className="up-note">비교 회원 = 첫 완료 레슨부터 마지막 완료 레슨까지 1년 이상인 다른 회원(이 회원 제외). 각자 첫 레슨부터 같은 일수까지 쌓인 양을 평균 냈어요. 다른 회원 이름은 보이지 않아요.</div>
+                <div className="up-note">비교 회원 = 이용 기간이 1년 이상인 다른 회원(이 회원 제외, 직접 입력한 사용분 포함). 각자의 월 평균을 평균 냈어요. 다른 회원 이름은 보이지 않아요.</div>
               </div>
 
               {/* 6) 재등록 제안 + 7) 유효기간 점검 */}

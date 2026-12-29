@@ -2771,20 +2771,36 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 같은 데이터·같은 회원이면 다시 계산하지 않는다(useMemo). 레슨·이용권이 바뀌면 자동으로 새로 계산 → 오래된 숫자가 남지 않는다.
   const ptLessons = useMemo(() => allReservations.filter((r) => r.type !== "misc" && r.customerId)
     .map((r) => ({ customerId: r.customerId as string, productId: r.productId, date: r.date, status: r.status, unitPrice: r.unitPrice })), [allReservations]);
+  // 회원별 요약은 데이터가 바뀔 때만 한 번에 계산(비교 집단용). 판매내역 탭을 열 때마다 다시 하지 않는다.
+  const usageSummaries = useMemo(() => {
+    if (isDelegate) return null;
+    const t = today();
+    const tOut: Record<string, number> = {};
+    passTransfers.forEach((x) => { tOut[x.sourceProductId] = (tOut[x.sourceProductId] || 0) + (Number(x.sessionsTransferred) || 0); });
+    const lessonsBy = new Map<string, typeof ptLessons>();
+    ptLessons.forEach((l) => { const arr = lessonsBy.get(l.customerId); if (arr) arr.push(l); else lessonsBy.set(l.customerId, [l]); });
+    const productsBy = new Map<string, Product[]>();
+    products.forEach((p) => { const arr = productsBy.get(p.customerId); if (arr) arr.push(p); else productsBy.set(p.customerId, [p]); });
+    const ids = new Set<string>([...lessonsBy.keys(), ...productsBy.keys()]);
+    const map = new Map<string, ReturnType<typeof summarizeMember>>();
+    ids.forEach((cid) => {
+      const ps = productsBy.get(cid) || [];
+      map.set(cid, summarizeMember({ lessons: lessonsBy.get(cid) || [], products: ps, collected, today: t, hasRemaining: ps.some((p) => !isDepleted(p)), transferredOut: tOut }));
+    });
+    return { map, tOut, today: t };
+  }, [isDelegate, ptLessons, products, collected, passTransfers]);
   const usagePattern = useMemo(() => {
-    if (isDelegate || !customerDetailId || customerDetailTab !== "sales") return null;
+    if (!usageSummaries || !customerDetailId || customerDetailTab !== "sales") return null;
     const cid = customerDetailId;
     const cProducts = products.filter((p) => p.customerId === cid);
     const lessons = ptLessons.filter((l) => l.customerId === cid);
-    const collectedMap = collected;
-    const t = today();
-    const summary = summarizeMember({ lessons, products: cProducts, collected: collectedMap, today: t, hasRemaining: cProducts.some((p) => !isDepleted(p)) });
-    const cohort = cohortStats({ lessons: ptLessons, excludeCustomerId: cid, atDays: Math.max(1, summary.spanDays) });
+    const summary = usageSummaries.map.get(cid) ?? summarizeMember({ lessons, products: cProducts, collected, today: usageSummaries.today, hasRemaining: false });
+    const cohort = cohortStats([...usageSummaries.map].filter(([id]) => id !== cid).map(([, v]) => v));
     return {
-      summary, cohort, pace: paceLine(summary, cohort), forecasts: forecasts(summary), bars: monthlyBars(lessons, t),
-      passes: passRows({ products: cProducts, lessons, collected: collectedMap, transferIds: transferProductIds }),
+      summary, cohort, pace: paceLine(summary, cohort), forecasts: forecasts(summary), bars: monthlyBars(lessons, usageSummaries.today),
+      passes: passRows({ products: cProducts, lessons, collected, transferIds: transferProductIds, transferredOut: usageSummaries.tOut }),
     };
-  }, [isDelegate, customerDetailId, customerDetailTab, products, ptLessons, collected, transferProductIds]);
+  }, [usageSummaries, customerDetailId, customerDetailTab, products, ptLessons, collected, transferProductIds]);
   const acctPeriodRows = useMemo(
     () => buildPaymentRows(products, [...customers, ...archivedCustomers], acctRange, transferProductIds, firstPurchaseAt, collections),
     [products, customers, archivedCustomers, acctRange, transferProductIds, firstPurchaseAt, collections],
