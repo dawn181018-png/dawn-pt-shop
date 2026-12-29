@@ -38,8 +38,10 @@ import { reportError } from "@/lib/reportError";
 import PassTransferModal from "./PassTransferModal";
 import ContractDownload from "./ContractDownload";
 import RefundSheet, { recordStatus } from "./RefundSheet";
+import UsagePatternCard from "./UsagePatternCard";
+import { summarizeMember, cohortStats, paceLine, forecasts, monthlyBars, passRows } from "@/lib/usagePattern";
 import type { RefundRecord } from "@/lib/refundTypes";
-import { statusLabelOf as refundStatusLabelOf, autoUsedSessions, type RefundKind } from "@/lib/refund";
+import { statusLabelOf as refundStatusLabelOf, autoUsedSessions, SESSION_VALID_DAYS, type RefundKind } from "@/lib/refund";
 import { getCustomerWorkoutLogs, matchBodyPartTags } from "@/lib/workoutLog";
 import { CATALOG_CATEGORIES, CATEGORY_LABELS, isCountBased, categoryToProductType, formatCatalogSummary } from "@/lib/catalogCategory";
 import { toLocalDateStr, today, addDays, addMonths, fmtNum, parseNum, formatPhone, emptyToNull } from "@/lib/formatUtils";
@@ -2763,6 +2765,26 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 같은 기간이면 같은 숫자가 나오고, 통계분석·매출 계획과도 같은 기준(결제일 + 실제 결제금액)이다.
   // 요약 카드는 기간 전체 기준이고, 아래 필터(구분/결제수단/검색/미수금만)는 리스트에만 적용된다.
   const transferProductIds = useMemo(() => new Set(passTransfers.map((t) => t.recipientProductId)), [passTransfers]);
+
+  // ---- 고객 상세 > 판매내역 "이용 패턴·재등록 제안"(대표 전용, 조회·계산만) ----
+  // 레슨 금액은 세션 매출과 같은 allReservations.unitPrice를 그대로 쓴다. 비교 집단은 이미 불러온 예약으로 화면 안에서 한 번 계산하고,
+  // 같은 데이터·같은 회원이면 다시 계산하지 않는다(useMemo). 레슨·이용권이 바뀌면 자동으로 새로 계산 → 오래된 숫자가 남지 않는다.
+  const ptLessons = useMemo(() => allReservations.filter((r) => r.type !== "misc" && r.customerId)
+    .map((r) => ({ customerId: r.customerId as string, productId: r.productId, date: r.date, status: r.status, unitPrice: r.unitPrice })), [allReservations]);
+  const usagePattern = useMemo(() => {
+    if (isDelegate || !customerDetailId || customerDetailTab !== "sales") return null;
+    const cid = customerDetailId;
+    const cProducts = products.filter((p) => p.customerId === cid);
+    const lessons = ptLessons.filter((l) => l.customerId === cid);
+    const collectedMap = collected;
+    const t = today();
+    const summary = summarizeMember({ lessons, products: cProducts, collected: collectedMap, today: t, hasRemaining: cProducts.some((p) => !isDepleted(p)) });
+    const cohort = cohortStats({ lessons: ptLessons, excludeCustomerId: cid, atDays: Math.max(1, summary.spanDays) });
+    return {
+      summary, cohort, pace: paceLine(summary, cohort), forecasts: forecasts(summary), bars: monthlyBars(lessons, t),
+      passes: passRows({ products: cProducts, lessons, collected: collectedMap, transferIds: transferProductIds }),
+    };
+  }, [isDelegate, customerDetailId, customerDetailTab, products, ptLessons, collected, transferProductIds]);
   const acctPeriodRows = useMemo(
     () => buildPaymentRows(products, [...customers, ...archivedCustomers], acctRange, transferProductIds, firstPurchaseAt, collections),
     [products, customers, archivedCustomers, acctRange, transferProductIds, firstPurchaseAt, collections],
@@ -4316,6 +4338,10 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                 const lastPayDate = createdDates.length ? koDateY(toLocalDateStr(new Date(createdDates[createdDates.length - 1]))) : "-";
                 return (
                   <>
+                    {usagePattern && (
+                      <UsagePatternCard {...usagePattern} validDaysPerSession={SESSION_VALID_DAYS}
+                        refundInProgress={custProducts.some((p) => (refundsByProduct[p.id] || []).some((r) => ["issued", "submitted"].includes(recordStatus(r))))} />
+                    )}
                     {renderPendingSales(pendingSales.filter((s) => s.customerId === cust.id))}
                     <div className="ptm-detail-stats ptm-detail-stats-5">
                       <div className="ptm-detail-stat"><div className="ptm-detail-stat-num">{salesTotal.toLocaleString()}원</div><div className="ptm-detail-stat-label">누적 판매금액</div></div>

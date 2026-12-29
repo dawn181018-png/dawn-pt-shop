@@ -197,10 +197,14 @@ select t_ok((select count(*) from reservations) = 0, '회원: 예약 표 직접 
 select t_ok((select count(*) from payment_collections) = 0, '회원: 잔금 기록 0건');
 select t_ok((select count(*) from reservation_status_logs) = 0, '회원: 처리자 기록 0건');
 select t_ok((select count(*) from delegate_settlements) = 0, '회원: 정산 기록 0건');
+-- 이용 패턴 카드(대표 전용) 서버 차단 확인: 회원은 본인 것 외 이용권·고객을 못 본다
+select t_ok((select count(*) from products p where not exists (select 1 from customers c where c.id = p.customer_id and c.auth_user_id = auth.uid())) = 0, '회원: 남의 이용권 0건');
+select t_ok((select count(*) from customers where auth_user_id is distinct from auth.uid()) = 0, '회원: 다른 고객 0건');
 select t_login('00000000-0000-0000-0000-0000000000dd', 'delegate');
 select t_ok((select count(*) from reservations) = 0, '대리: 예약 표 직접 조회 0건');
 select t_ok((select count(*) from payment_collections) = 0, '대리: 잔금 기록 0건');
 select t_ok((select count(*) from products) = 0, '대리: 판매 건 직접 조회 0건');
+select t_ok((select count(*) from customers) = 0, '대리: 고객 표 직접 조회 0건');
 select t_err($$select collect_unpaid_payment('a0000000-0000-0000-0000-000000000004', 1000, current_date, 'card', gen_random_uuid())$$, 'not_allowed', '대리: 잔금 받기 막힘');
 select t_login('00000000-0000-0000-0000-00000000000b', '');
 select t_ok((select count(*) from reservations) = 0, '다른 관리자: 남의 예약 0건');
