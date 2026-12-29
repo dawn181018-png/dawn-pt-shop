@@ -245,10 +245,12 @@ export function settlementRows(s: Pick<RefundSnapshot, "kind" | "productName" | 
 // ---- 상태 ----
 export type RefundStatus = "issued" | "submitted" | "cancelled" | "expired";
 export const STATUS_LABEL: Record<RefundStatus, string> = { issued: "발행됨", submitted: "고객 확인·서명 완료", cancelled: "취소됨", expired: "만료됨" };
-// 제출이 가장 우선(제출 뒤에는 취소할 수 없음), 그다음 취소, 그다음 만료.
+// 서명까지 받은 뒤 취소한 건은 따로 알아보게
+export const statusLabelOf = (st: RefundStatus, hasSubmission: boolean) => (st === "cancelled" && hasSubmission ? "서명 후 취소됨" : STATUS_LABEL[st]);
+// 취소가 가장 우선(2026-12-29부터 서명·제출 뒤에도 대표가 사유를 적고 취소할 수 있음), 그다음 제출, 그다음 만료.
 export function refundStatus(args: { submitted: boolean; cancelled: boolean; expiresAt: string | number; now?: number }): RefundStatus {
-  if (args.submitted) return "submitted";
   if (args.cancelled) return "cancelled";
+  if (args.submitted) return "submitted";
   return new Date(args.expiresAt).getTime() < (args.now ?? Date.now()) ? "expired" : "issued";
 }
 

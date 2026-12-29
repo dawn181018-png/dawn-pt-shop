@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Copy, Eye, EyeOff, Link2, X } from "lucide-react";
 import * as db from "@/lib/db";
 import {
-  CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, DEFAULT_LINK_DAYS, EXCEPTION_LABEL, KIND_LABEL, STATUS_LABEL,
+  CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, DEFAULT_LINK_DAYS, EXCEPTION_LABEL, KIND_LABEL, statusLabelOf,
   buildSnapshot, computeSettlement, contractChecks, formatWon, guideMessage, holderDiffers, maskAccount, refundLinkUrl,
   refundStatus, settlementRows, validUntil, type ContractCheck, type RefundKind,
 } from "@/lib/refund";
@@ -40,7 +40,7 @@ async function copyText(text: string, flash: (m: string, ms?: number) => void, d
   try { await navigator.clipboard.writeText(text); flash(done); } catch { flash("복사하지 못했어요. 길게 눌러 복사해주세요"); }
 }
 
-function RecordDetail({ r, flash, onChanged }: { r: RefundRecord; flash: (m: string, ms?: number) => void; onChanged: () => void }) {
+function RecordDetail({ r, flash, onChanged, onReuse }: { r: RefundRecord; flash: (m: string, ms?: number) => void; onChanged: () => void; onReuse?: (r: RefundRecord) => void }) {
   const st = recordStatus(r);
   const [account, setAccount] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -59,9 +59,15 @@ function RecordDetail({ r, flash, onChanged }: { r: RefundRecord; flash: (m: str
     const res = account ? { ok: true as const, account } : await revealRefundAccount(r.id);
     if (res.ok) await copyText(res.account, flash, "계좌번호를 복사했어요"); else flash(res.error, 4000);
   };
+  const signed = st === "submitted";
   const cancel = async () => {
+    if (signed && !cancelReason.trim()) { flash("서명까지 받은 안내를 취소하려면 사유를 적어주세요", 4000); return; }
     setCancelling(true);
-    try { await db.cancelRefundRequest(r.id, cancelReason.trim() || null); flash("링크를 취소했어요. 고객은 더 이상 열 수 없어요"); onChanged(); }
+    try {
+      await db.cancelRefundRequest(r.id, cancelReason.trim() || null);
+      flash(signed ? "서명된 안내를 취소했어요. 고객 링크는 '취소된 안내'로 바뀌어요" : "링크를 취소했어요. 고객은 더 이상 열 수 없어요", 4000);
+      onChanged();
+    }
     catch (e) { flash(`취소 실패: ${e instanceof Error ? e.message : "다시 시도해주세요"}`, 4000); }
     finally { setCancelling(false); setAskCancel(false); }
   };
@@ -69,7 +75,7 @@ function RecordDetail({ r, flash, onChanged }: { r: RefundRecord; flash: (m: str
   return (
     <div className="rf-detail">
       <div className="rf-detail-head">
-        <span className={`rf-badge s-${st}`}>{STATUS_LABEL[st]}</span>
+        <span className={`rf-badge s-${st}`}>{statusLabelOf(st, !!s)}</span>
         <b>{KIND_LABEL[r.kind]}</b>
         <span className="rf-muted">반환금 {formatWon(r.snapshot.refundAmount)}</span>
       </div>
@@ -130,18 +136,29 @@ function RecordDetail({ r, flash, onChanged }: { r: RefundRecord; flash: (m: str
         ))}
       </ul>
 
-      {st === "issued" && (
+      {(st === "issued" || st === "submitted") && (
         askCancel ? (
           <div className="rf-cancel">
-            <input className="rf-in" placeholder="취소 사유(선택) — 예: 숫자 다시 계산" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+            {signed && (
+              <div className="rf-warn">
+                고객이 서명까지 한 안내를 취소해요. 고객 링크는 &apos;취소된 안내&apos;로 바뀌고, 이용권은 그대로라 계속 이용할 수 있어요.
+                고객이 입력한 계좌·서명은 지우지 않고 기록으로 남아요. 내용을 바꾸려면 취소한 뒤 새로 발행하세요.
+              </div>
+            )}
+            <input className="rf-in" placeholder={signed ? "취소 사유(필수) — 예: 고객이 계속 이용하기로 함" : "취소 사유(선택) — 예: 숫자 다시 계산"} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
             <div className="ptm-signature-actions">
               <button className="ptm-res-btn" onClick={() => setAskCancel(false)} disabled={cancelling}>돌아가기</button>
-              <button className="ptm-save-btn danger" style={{ marginTop: 0 }} onClick={cancel} disabled={cancelling}>{cancelling ? "취소 중..." : "링크 취소 확정"}</button>
+              <button className="ptm-save-btn danger" style={{ marginTop: 0 }} onClick={cancel} disabled={cancelling || (signed && !cancelReason.trim())}>{cancelling ? "취소 중..." : signed ? "서명된 안내 취소 확정" : "링크 취소 확정"}</button>
             </div>
           </div>
         ) : (
-          <button className="ptm-res-btn danger rf-btn" onClick={() => setAskCancel(true)}>링크 취소 (숫자를 바꾸려면 취소 후 새로 발행)</button>
+          <button className="ptm-res-btn danger rf-btn" onClick={() => setAskCancel(true)}>
+            {signed ? "서명된 안내 취소 (계속 이용하거나 내용을 바꿔 다시 보낼 때)" : "링크 취소 (숫자를 바꾸려면 취소 후 새로 발행)"}
+          </button>
         )
+      )}
+      {onReuse && (st === "cancelled" || st === "expired") && (
+        <button className="ptm-res-btn rf-btn" onClick={() => onReuse(r)}>이 내용 불러와서 고쳐 다시 보내기</button>
       )}
     </div>
   );
@@ -177,6 +194,20 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
   const [issuing, setIssuing] = useState(false);
   const [keyReady, setKeyReady] = useState<boolean | null>(null);
   const [showPast, setShowPast] = useState(false);
+  // 취소·만료된 지난 안내의 숫자를 계산 창에 다시 채운다(고친 뒤 새로 발행)
+  const reuse = (r: RefundRecord) => {
+    const sn = r.snapshot;
+    setKind(r.kind);
+    setUsed(String(sn.usedSessions));
+    setUsedReason(sn.usedSessions !== usedAuto ? sn.usedEditReason || "" : "");
+    setUnit(String(sn.normalUnitPrice));
+    setPct(String(sn.penaltyPct));
+    setNewTotal(sn.newTotalSessions ? String(sn.newTotalSessions) : "");
+    setNewUnit(sn.newUnitPrice !== null && sn.newUnitPrice !== undefined ? String(sn.newUnitPrice) : "");
+    setConfirming(false);
+    setShowPast(false);
+    flash("지난 안내의 숫자를 불러왔어요. 고친 뒤 새로 발행하세요", 4000);
+  };
   const [today] = useState(kstToday); // 창을 연 날 기준(유효기간 지남 확인)
   useEffect(() => { let on = true; refundKeyReady().then((v) => { if (on) setKeyReady(v); }).catch(() => { if (on) setKeyReady(false); }); return () => { on = false; }; }, []);
 
@@ -300,7 +331,7 @@ export default function RefundSheet({ product, customerName, kind: initialKind, 
         {past.length > 0 && (
           <div className="rf-past">
             <button className="ptm-pay-history-toggle" onClick={() => setShowPast(!showPast)}>지난 안내 {past.length}건 {showPast ? "접기" : "보기"}</button>
-            {showPast && past.map((r) => <RecordDetail key={r.id} r={r} flash={flash} onChanged={onChanged} />)}
+            {showPast && past.map((r) => <RecordDetail key={r.id} r={r} flash={flash} onChanged={onChanged} onReuse={active ? undefined : reuse} />)}
           </div>
         )}
       </div>

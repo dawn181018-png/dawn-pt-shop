@@ -128,6 +128,7 @@ revoke execute on function issue_refund_request(uuid, text, jsonb, int, jsonb) f
 grant execute on function issue_refund_request(uuid, text, jsonb, int, jsonb) to authenticated;
 
 -- 취소: 고객이 아직 제출하지 않은 안내서만. 링크는 즉시 "취소됨"이 된다(행은 그대로, 기록만 추가).
+-- (2026-12-29) 서명 후 취소 규칙으로 맞춤 — 이 파일을 다시 실행해도 예전 규칙으로 돌아가지 않게.
 create or replace function cancel_refund_request(p_id uuid, p_reason text default null)
 returns void
 language plpgsql
@@ -138,13 +139,18 @@ begin
   perform 1 from refund_requests where id = p_id and owner_id = auth.uid();
   if not found then raise exception '정산 안내를 찾을 수 없어요'; end if;
   perform pg_advisory_xact_lock(hashtext('refund-req:' || p_id::text));
-  if exists (select 1 from refund_submissions where request_id = p_id) then raise exception '고객이 이미 서명·제출한 안내는 취소할 수 없어요'; end if;
   if exists (select 1 from refund_request_events where request_id = p_id and action = 'cancelled') then raise exception '이미 취소된 안내예요'; end if;
-  insert into refund_request_events (request_id, action, reason) values (p_id, 'cancelled', nullif(btrim(coalesce(p_reason, '')), ''));
+  if exists (select 1 from refund_submissions where request_id = p_id) and length(btrim(coalesce(p_reason, ''))) = 0 then
+    raise exception '고객이 서명까지 한 안내를 취소하려면 사유를 적어주세요';
+  end if;
+  insert into refund_request_events (request_id, action, reason, detail)
+  values (p_id, 'cancelled', nullif(btrim(coalesce(p_reason, '')), ''),
+    case when exists (select 1 from refund_submissions where request_id = p_id) then jsonb_build_object('afterSubmission', true) else null end);
 end;
 $$;
 revoke execute on function cancel_refund_request(uuid, text) from public, anon;
 grant execute on function cancel_refund_request(uuid, text) to authenticated;
+
 
 -- 고객 제출(로그인 없는 링크 화면 → 서버가 service_role로 호출): 토큰 확인 → 취소·만료·이미 제출 여부를 잠금 상태에서 다시 확인 →
 -- 제출 1건 + "제출" 기록을 한 번에 저장한다. 하나라도 실패하면 아무것도 남지 않는다.

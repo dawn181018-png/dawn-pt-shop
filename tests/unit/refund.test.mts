@@ -2,7 +2,7 @@
 // 위약금 = 실제로 받은 금액 × % (원 단위 버림), 반환금 = 받은 금액 − 사용분(또는 새 상품 금액) − 위약금.
 import {
   computeSettlement, contractChecks, validUntil, refundStatus, isValidRefundToken, holderDiffers, maskAccount, accountLast4,
-  onlyDigits, isValidAccountNumber, autoUsedSessions, CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, contractRefundClauses, buildSnapshot, settlementRows, guideMessage,
+  onlyDigits, isValidAccountNumber, autoUsedSessions, statusLabelOf, CONTRACT_NORMAL_UNIT_PRICE, CONTRACT_PENALTY_PCT, contractRefundClauses, buildSnapshot, settlementRows, guideMessage,
 } from "@/lib/refund";
 import { CONTRACT_SECTIONS } from "@/lib/contract";
 import { encryptAccount, decryptAccount, MissingRefundKeyError } from "@/lib/refundCrypto";
@@ -75,7 +75,9 @@ show("일부 양도한 이용권 경고", c.length === 1 && c[0].type === "trans
 
 // 상태
 const now = Date.parse("2026-12-27T00:00:00Z");
-show("상태: 제출이 가장 우선", refundStatus({ submitted: true, cancelled: true, expiresAt: "2026-01-01", now }) === "submitted");
+show("상태: 서명 후 취소하면 취소됨", refundStatus({ submitted: true, cancelled: true, expiresAt: "2026-01-01", now }) === "cancelled");
+show("상태: 제출(취소 없음)은 만료일 지나도 제출", refundStatus({ submitted: true, cancelled: false, expiresAt: "2026-01-01", now }) === "submitted");
+show("표시: 서명 후 취소됨", statusLabelOf("cancelled", true) === "서명 후 취소됨" && statusLabelOf("cancelled", false) === "취소됨");
 show("상태: 취소", refundStatus({ submitted: false, cancelled: true, expiresAt: "2027-01-01", now }) === "cancelled");
 show("상태: 만료", refundStatus({ submitted: false, cancelled: false, expiresAt: "2026-12-26T00:00:00Z", now }) === "expired");
 show("상태: 발행됨", refundStatus({ submitted: false, cancelled: false, expiresAt: "2027-01-03T00:00:00Z", now }) === "issued");

@@ -39,7 +39,7 @@ import PassTransferModal from "./PassTransferModal";
 import ContractDownload from "./ContractDownload";
 import RefundSheet, { recordStatus } from "./RefundSheet";
 import type { RefundRecord } from "@/lib/refundTypes";
-import { STATUS_LABEL as REFUND_STATUS_LABEL, autoUsedSessions, type RefundKind } from "@/lib/refund";
+import { statusLabelOf as refundStatusLabelOf, autoUsedSessions, type RefundKind } from "@/lib/refund";
 import { getCustomerWorkoutLogs, matchBodyPartTags } from "@/lib/workoutLog";
 import { CATALOG_CATEGORIES, CATEGORY_LABELS, isCountBased, categoryToProductType, formatCatalogSummary } from "@/lib/catalogCategory";
 import { toLocalDateStr, today, addDays, addMonths, fmtNum, parseNum, formatPhone, emptyToNull } from "@/lib/formatUtils";
@@ -4346,7 +4346,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                                     const st = last ? recordStatus(last) : null;
                                     return (
                                       <div className="rf-row-actions" onClick={(e) => e.stopPropagation()}>
-                                        {st && <button className={`rf-badge s-${st}`} onClick={() => setRefundSheet({ productId: p.id, kind: last.kind })}>{last.kind === "refund" ? "환불" : "다운그레이드"} · {REFUND_STATUS_LABEL[st]}</button>}
+                                        {st && <button className={`rf-badge s-${st}`} onClick={() => setRefundSheet({ productId: p.id, kind: last.kind })}>{last.kind === "refund" ? "환불" : "다운그레이드"} · {refundStatusLabelOf(st, !!last.submission)}</button>}
                                         {st !== "issued" && st !== "submitted" && (
                                           <>
                                             <button className="ptm-res-btn rf-mini" onClick={() => setRefundSheet({ productId: p.id, kind: "refund" })}>환불</button>

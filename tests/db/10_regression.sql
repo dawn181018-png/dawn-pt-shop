@@ -431,6 +431,8 @@ select count(*) as ps_b14 from pending_sales \gset
 select coalesce(sum(total_sessions), 0) || '/' || coalesce(sum(used_sessions), 0) || '/' || coalesce(sum(price), 0) || '/' || coalesce(sum(paid_amount), 0) as prodsum_b14 from products \gset
 \i supabase/apply-2026-12-27-refund-requests.sql
 \i supabase/apply-2026-12-27-refund-requests.sql
+\i supabase/apply-2026-12-29-refund-void-after-sign.sql
+\i supabase/apply-2026-12-29-refund-void-after-sign.sql
 set role authenticated;
 select t_login('00000000-0000-0000-0000-00000000000a', '');
 select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 0}', 7)$$, 'check', '반환금 0원 안내서는 저장 안 됨');
@@ -473,9 +475,16 @@ reset role;
 set role authenticated;
 select t_login('00000000-0000-0000-0000-00000000000a', '');
 select t_ok((select account_last4 from refund_submissions where request_id = :'rq1') = '5678' and (select count(*) from refund_request_events where request_id = :'rq1' and action = 'submitted') = 1, '대표: 제출 내용·제출 기록 조회');
-select t_err($$select cancel_refund_request('$$ || :'rq1' || $$')$$, '이미 서명', '제출된 안내는 취소 불가');
 select t_err($$select issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 1}', 7)$$, '서명된', '서명된 안내가 있으면 새 발행 막힘');
 select t_err($$update refund_submissions set bank = 'x'$$, 'permission denied', '대표도 제출 내용 수정 불가');
+-- 서명 후 취소(2026-12-29): 사유 없으면 막힘 → 사유 있으면 취소 → 제출 내용은 그대로 남음 → 새 발행 가능
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$')$$, '사유를 적어', '서명된 안내: 사유 없이 취소 막힘');
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$', '   ')$$, '사유를 적어', '서명된 안내: 빈칸 사유 취소 막힘');
+select cancel_refund_request(:'rq1', '고객 요청으로 계속 이용');
+select t_ok((select count(*) from refund_submissions where request_id = :'rq1') = 1 and (select account_last4 from refund_submissions where request_id = :'rq1') = '5678', '서명 후 취소해도 고객 제출 기록은 그대로');
+select t_ok((select (detail->>'afterSubmission')::boolean from refund_request_events where request_id = :'rq1' and action = 'cancelled') and (select reason from refund_request_events where request_id = :'rq1' and action = 'cancelled') = '고객 요청으로 계속 이용', '서명 후 취소 기록(사유·표시)');
+select t_err($$select cancel_refund_request('$$ || :'rq1' || $$', '또')$$, '이미 취소', '서명 후 취소 두 번 막힘');
+select t_ok((issue_refund_request('a0000000-0000-0000-0000-000000000001', 'refund', '{"refundAmount": 2}', 7)).id is not null, '서명 후 취소한 이용권: 내용 바꿔 새 발행 가능');
 -- 취소 → 링크 막힘 → 새 발행 가능
 select (issue_refund_request('a0000000-0000-0000-0000-000000000002', 'downgrade', '{"refundAmount": 90000}', 7)).id as rq2 \gset
 select cancel_refund_request(:'rq2', '숫자 다시 계산');
