@@ -25,7 +25,12 @@ export const CONTRACT_PENALTY_PCT: number = (() => {
 export function contractRefundClauses(): { title: string; body: string }[] {
   return CONTRACT_SECTIONS.filter((s) => /세션 유효기간|계약 양도|환불 규정/.test(s.title)).map((s) => ({ title: s.title, body: s.body }));
 }
-export const SESSION_VALID_DAYS = 4; // 계약서 1조: 1회당 4일
+// 계약서 1조 "1회당 N일 기준으로 유효기간이 산정" — 문구에서 직접 읽는다(계약서가 바뀌면 따라감). 못 읽으면 4일.
+export const SESSION_VALID_DAYS: number = (() => {
+  const body = CONTRACT_SECTIONS.find((s) => s.title.includes("세션 유효기간"))?.body ?? "";
+  const m = body.match(/1회당\s*(\d+)\s*일/);
+  return m ? Number(m[1]) : 4;
+})();
 export const DEFAULT_LINK_DAYS = 7;
 
 export type SettlementInput = {
