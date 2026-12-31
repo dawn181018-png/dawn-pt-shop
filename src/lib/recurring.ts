@@ -56,3 +56,26 @@ export function monthBreakdown(dates: string[]): { ym: string; count: number }[]
 
 export const weekdaysLabel = (weekdays: number[]) =>
   WEEKDAY_ORDER.filter((w) => weekdays.includes(w)).map((w) => WEEKDAY_LABELS[w]).join("·");
+
+// 반복 묶음 끝에 1회 이어 붙일 날짜. 규칙(요일)이 저장된 반복은 마지막 회차 다음 날부터 같은 요일(공휴일 건너뛰기 설정 그대로),
+// 규칙이 없는 예전 방식 반복(매주·2주마다 등)은 마지막 두 회차 간격(없으면 7일)만큼 뒤로 잡는다.
+export function nextSeriesDate(opts: {
+  slotDates: string[]; // 그 반복 묶음의 모든 회차 날짜(취소 포함)
+  rule?: { weekdays: number[]; skipHolidays: boolean } | null;
+  holidays: HolidayMap;
+}): string | null {
+  const dates = [...new Set(opts.slotDates.filter(Boolean))].sort();
+  const last = dates[dates.length - 1];
+  if (!last) return null;
+  if (opts.rule && opts.rule.weekdays.length) {
+    return generateSlotDates({ startDate: addDays(last, 1), weekdays: opts.rule.weekdays, count: 1, skipHolidays: opts.rule.skipHolidays, holidays: opts.holidays }).dates[0] ?? null;
+  }
+  const prev = dates[dates.length - 2];
+  const step = prev ? Math.round((Date.parse(`${last}T00:00:00Z`) - Date.parse(`${prev}T00:00:00Z`)) / 86400000) : 7;
+  return addDays(last, step >= 1 ? step : 7);
+}
+
+// 회차 하나를 취소/삭제한 뒤 끝에 자동으로 1회 이어 붙일지: 횟수권에 묶인 "예약됨" PT 회차이고, 그 반복이 아직 끝나지 않았을 때만.
+export function shouldAutoAppend(opts: { status: string; type?: string; seriesId?: string | null; productType?: string | null; seriesLastDate: string; today: string }): boolean {
+  return opts.status === "scheduled" && opts.type !== "misc" && !!opts.seriesId && opts.productType === "session" && !!opts.seriesLastDate && opts.seriesLastDate >= opts.today;
+}

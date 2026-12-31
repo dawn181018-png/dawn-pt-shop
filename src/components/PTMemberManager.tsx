@@ -31,7 +31,7 @@ import { firstDelegationDay, latestStatusLogs, type ReservationStatusLog } from 
 import { OWNER_KEY, trainerOptions, delegationEmailMap, trainerKeyOf, trainerAssignment, trainerConflicts, type TrainerOption } from "@/lib/trainers";
 import RecurringBookingSheet, { type RecurringRule } from "./RecurringBookingSheet";
 import MobileMonthSchedule, { type MobileScheduleItem } from "./MobileMonthSchedule";
-import { unbookedSessions, generateSlotDates, weekdaysLabel } from "@/lib/recurring";
+import { unbookedSessions, nextSeriesDate, shouldAutoAppend, weekdaysLabel } from "@/lib/recurring";
 import { createDelegateLoginLink } from "@/app/delegationActions";
 import { signLinkUrl } from "@/lib/pendingSale";
 import { reportError } from "@/lib/reportError";
@@ -499,8 +499,6 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   const [recurringSheet, setRecurringSheet] = useState<{
     mode: "new" | "extend"; customerId: string; seriesId?: string; startDate: string; rule: RecurringRule; intro?: string;
   } | null>(null);
-  // 새 방식 반복의 회차 하나를 취소했을 때 "끝에 1회 이어서 추가할까요?"
-  const [seriesAppendPrompt, setSeriesAppendPrompt] = useState<{ seriesId: string; customerId: string } | null>(null);
   // 예약 취소 내역(관리자만): 고객 상세나 전체 목록을 열었을 때, 그리고 예약이 바뀔 때마다 다시 읽는다. null = 아직 표가 없음(SQL 실행 전).
   const [cancelLogs, setCancelLogs] = useState<ReservationCancelLog[] | null>([]);
   const [showCancelLogs, setShowCancelLogs] = useState(false);
@@ -1712,11 +1710,15 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         // 반복예약으로 남은 횟수를 다 잡아둔 고객의 추가 레슨: 반복 묶음의 마지막 앞으로의 회차를 대신 취소할지 묻는다.
         const candidates = replaceCandidates(customerId);
         if (candidates.length === 0) { flash("잔여 횟수가 없습니다. 재등록이 필요합니다", 4500); return 0; }
-        setReplaceOffer({
+        const offer = {
           customerId, productId, date: data.date, time: data.time, duration: Number(data.duration) || 50, memo: data.memo || "",
           candidates, chosenId: candidates[0].id, saving: false,
           trainer: extra.trainerEmail ? { trainerEmail: extra.trainerEmail, delegationId: extra.delegationId ?? null, delegateName: extra.delegateName ?? null } : undefined,
-        });
+        };
+        // 대표 화면: 묻지 않고 반복의 가장 마지막 회차를 자동으로 취소하고 새 레슨을 잡는다(남은 횟수 안에서 예약 유지).
+        // 대리 화면은 예전처럼 확인 창을 띄운다.
+        if (!isDelegate) return (await performReplace(offer)) ? -2 : 0;
+        setReplaceOffer(offer);
         return 0;
       }
       if (count > unbooked) {
@@ -1806,10 +1808,8 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       .filter((r) => `${r.date} ${r.time}` > nowKey)
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   };
-  const confirmReplaceOffer = async () => {
-    if (!replaceOffer || replaceOffer.saving) return;
-    const o = replaceOffer;
-    setReplaceOffer({ ...o, saving: true });
+  type ReplaceOffer = NonNullable<typeof replaceOffer>;
+  const performReplace = async (o: ReplaceOffer): Promise<boolean> => {
     try {
       if (isDelegate) {
         applyDelegateState(await delegateAddLessonReplacingLast(o.customerId, o.productId, o.date, o.time, o.duration, o.chosenId));
@@ -1824,11 +1824,18 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       setShowQuickAdd(false);
       resetQuickAddState();
       setResForm({ date: today(), time: nowTime(), duration: 50, memo: "", repeat: "none", repeatCount: 4 });
-      flash(c ? `예약 등록됨 · ${koDateY(c.date)} ${c.time} 반복 회차는 취소됐어요` : "예약 등록됨 · 반복 마지막 회차는 취소됐어요", 4000);
+      flash(c ? `예약 등록됨 · 남은 횟수를 넘지 않게 반복 마지막 회차(${koDateY(c.date)} ${c.time})를 자동 취소했어요` : "예약 등록됨 · 반복 마지막 회차는 취소됐어요", 5000);
+      return true;
     } catch (e) {
-      setReplaceOffer((cur) => (cur ? { ...cur, saving: false } : cur));
       flash(`등록 실패: ${e instanceof Error ? e.message : "다시 시도해주세요"} (취소된 회차 없음)`, 5000);
+      return false;
     }
+  };
+  const confirmReplaceOffer = async () => {
+    if (!replaceOffer || replaceOffer.saving) return;
+    const o = replaceOffer;
+    setReplaceOffer({ ...o, saving: true });
+    if (!(await performReplace(o))) setReplaceOffer((cur) => (cur ? { ...cur, saving: false } : cur));
   };
   const addReservation = (customerId: string, productId: string, statusOverride?: ReservationStatus) => runExclusive("add-reservation", async () => {
     if (!resForm.date || !resForm.time) { flash("날짜/시간을 입력해주세요"); return; }
@@ -1978,9 +1985,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       else if (newStatus === "noshow") flash(switched ? "노쇼 처리 · 다른 이용권으로 전환되어 차감됨" : "노쇼 처리 · 세션 1회 차감");
       else if (newStatus === "cancelled") {
         flash("예약 취소됨");
-        if (r.seriesId && r.customerId && seriesRules.some((s) => s.id === r.seriesId)) {
-          setSeriesAppendPrompt({ seriesId: r.seriesId, customerId: r.customerId });
-        }
+        maybeAutoAppend(r);
       }
     } catch { flash("처리 실패, 다시 시도해주세요"); }
   });
@@ -2036,6 +2041,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         }
       }
       flash("예약 삭제됨");
+      maybeAutoAppend(r);
     } catch { flash("삭제 실패, 다시 시도해주세요"); }
   });
 
@@ -2198,25 +2204,34 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     }
   };
   // 반복 회차 하나를 취소한 뒤 "끝에 1회 추가": 그 반복의 마지막 회차 다음 날부터 같은 규칙으로 1회.
+  // 반복 회차 하나를 취소·삭제한 뒤 끝에 자동으로 1회 이어 붙인다(남은 횟수만큼 예약이 유지되게).
+  // 규칙이 저장된 반복은 같은 요일·공휴일 설정으로, 예전 방식 반복은 마지막 두 회차 간격으로 잡는다. 담당자는 마지막 회차 그대로.
   const appendOneToSeries = (seriesId: string, customerId: string) => runExclusive(`series-append:${seriesId}`, async () => {
     const rule = seriesRules.find((s) => s.id === seriesId);
-    if (!rule) return;
+    const slots = reservations.filter((r) => r.seriesId === seriesId);
+    const last = seriesLastRes(seriesId);
+    if (!last) return;
     try {
-      const start = addDays(seriesLastDate(seriesId) || today(), 1);
-      const holidays = await loadHolidays([start.slice(0, 4), String(Number(start.slice(0, 4)) + 1)]);
-      const { dates } = generateSlotDates({ startDate: start, weekdays: rule.weekdays, count: 1, skipHolidays: rule.skipHolidays, holidays });
-      if (dates.length === 0) return;
-      // 반복에 1회 더할 때는 그 반복의 마지막 회차 담당자를 그대로 이어 붙인다.
-      const last = seriesLastRes(seriesId);
+      const y = Number((seriesLastDate(seriesId) || today()).slice(0, 4));
+      const holidays = rule ? await loadHolidays([String(y), String(y + 1)]) : {};
+      const date = nextSeriesDate({ slotDates: slots.map((r) => r.date), rule: rule ? { weekdays: rule.weekdays, skipHolidays: rule.skipHolidays } : null, holidays });
+      if (!date) return;
       const [created] = await db.insertReservations([{
-        customerId, productId: emptyToNull(pickActiveProductId(customerId)), seriesId, date: dates[0],
-        time: rule.time, duration: rule.duration, memo: "", status: "scheduled",
-        ...(last?.trainerEmail ? { trainerEmail: last.trainerEmail, delegationId: last.delegationId ?? null, delegateName: last.delegateName ?? null } : {}),
+        customerId, productId: emptyToNull(pickActiveProductId(customerId)), seriesId, date,
+        time: rule?.time ?? last.time, duration: rule?.duration ?? (last.duration || 50), memo: "", status: "scheduled",
+        ...(last.trainerEmail ? { trainerEmail: last.trainerEmail, delegationId: last.delegationId ?? null, delegateName: last.delegateName ?? null } : {}),
       }]);
       setReservations((prev) => [...prev, created]);
-      flash(`${koDate(created.date)} ${created.time}에 1회 추가됨`);
-    } catch { flash("추가 실패, 다시 시도해주세요"); }
+      flash(`취소한 만큼 반복 끝(${koDate(created.date)} ${created.time})에 1회 자동 추가됨`, 4000);
+    } catch { flash("반복 끝에 1회 추가 실패 — 반복 예약 버튼으로 다시 잡아주세요", 4500); }
   });
+  const maybeAutoAppend = (r: Reservation) => {
+    if (isDelegate || !r.seriesId || !r.customerId) return;
+    const pType = products.find((p) => p.id === r.productId)?.type ?? null;
+    if (shouldAutoAppend({ status: r.status, type: r.type, seriesId: r.seriesId, productType: pType, seriesLastDate: seriesLastDate(r.seriesId), today: today() })) {
+      appendOneToSeries(r.seriesId, r.customerId);
+    }
+  };
 
   const [timeEditRes, setTimeEditRes] = useState<ReservationLike | null>(null);
   // 반복 회차의 날짜/시간 변경 범위: 이 회차만 / 이 회차 이후 전체(같은 반복의 예약됨 회차를 같은 만큼 옮김)
@@ -4026,39 +4041,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
         );
       })()}
 
-      {recurringSheet && (() => {
-        const info = unbookedSessions(recurringSheet.customerId, products, reservations);
-        return (
-          <RecurringBookingSheet
-            mode={recurringSheet.mode}
-            customerName={customers.find((c) => c.id === recurringSheet.customerId)?.name || "고객"}
-            remaining={info.remaining}
-            scheduled={info.scheduled}
-            unbooked={info.unbooked}
-            initialStartDate={recurringSheet.startDate}
-            initialRule={recurringSheet.rule}
-            intro={recurringSheet.intro}
-            onConfirm={confirmRecurring}
-            onClose={() => { setRecurringSheet(null); setRecTrainer(null); }}
-            extra={isDelegate ? undefined : renderTrainerSelect(recTrainer ?? defaultRecTrainer, setRecTrainer, "모든 회차에 같은 담당자")}
-          />
-        );
-      })()}
 
-      {seriesAppendPrompt && (
-        <div className="ptm-overlay" onClick={() => setSeriesAppendPrompt(null)}>
-          <div className="ptm-sheet" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
-            <div className="ptm-sheet-title" style={{ marginBottom: 8 }}>반복 일정 끝에 1회 추가할까요?</div>
-            <div className="ptm-no-product-msg" style={{ marginTop: 0 }}>
-              취소한 회차만큼 아직 예약 안 된 횟수가 1회 늘었어요. 같은 요일·시간으로 마지막 회차 다음에 1회를 이어서 잡을 수 있어요.
-            </div>
-            <div className="ptm-row2">
-              <button className="ptm-save-btn" style={{ marginTop: 0 }} onClick={() => { appendOneToSeries(seriesAppendPrompt.seriesId, seriesAppendPrompt.customerId); setSeriesAppendPrompt(null); }}>1회 추가</button>
-              <button className="ptm-series-btn ghost" onClick={() => setSeriesAppendPrompt(null)}>안 함</button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {linkSheet && (
         <div className="ptm-overlay" onClick={() => setLinkSheet(null)}>
@@ -4825,7 +4808,14 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                 )}
                 <div className="ptm-repeat-row">
                   <div className="ptm-field"><label>반복</label>
-                    <select value={resForm.repeat} onChange={(e) => setResForm({ ...resForm, repeat: e.target.value, repeatCount: getDefaultRepeatCount(e.target.value, resForm.date) })}>
+                    <select value={resForm.repeat} onChange={(e) => {
+                      // 횟수권 고객의 "매주"는 한 달치가 아니라 남은 횟수 전부를 요일별로 잡는 반복 예약 창으로 연다.
+                      if (e.target.value === "weekly" && !isDelegate && resSheetProduct.type === "session") {
+                        openRecurringFor(resSheetCustomer.id, resForm.date, resForm.time, Number(resForm.duration) || 50);
+                        return;
+                      }
+                      setResForm({ ...resForm, repeat: e.target.value, repeatCount: getDefaultRepeatCount(e.target.value, resForm.date) });
+                    }}>
                       <option value="none">안함</option>
                       <option value="daily">매일</option>
                       <option value="weekly">매주</option>
@@ -4874,6 +4864,25 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
           </div>
         </div>
       )}
+      {/* 반복 예약 창은 예약 관리 창 위에 떠야 해서 그 뒤에 둔다 */}
+      {recurringSheet && (() => {
+        const info = unbookedSessions(recurringSheet.customerId, products, reservations);
+        return (
+          <RecurringBookingSheet
+            mode={recurringSheet.mode}
+            customerName={customers.find((c) => c.id === recurringSheet.customerId)?.name || "고객"}
+            remaining={info.remaining}
+            scheduled={info.scheduled}
+            unbooked={info.unbooked}
+            initialStartDate={recurringSheet.startDate}
+            initialRule={recurringSheet.rule}
+            intro={recurringSheet.intro}
+            onConfirm={confirmRecurring}
+            onClose={() => { setRecurringSheet(null); setRecTrainer(null); }}
+            extra={isDelegate ? undefined : renderTrainerSelect(recTrainer ?? defaultRecTrainer, setRecTrainer, "모든 회차에 같은 담당자")}
+          />
+        );
+      })()}
 
       {showQuickAdd && (
         <div className="ptm-overlay" onClick={() => setShowQuickAdd(false)}>
@@ -4980,7 +4989,16 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             </div>
             <div className="ptm-repeat-row">
               <div className="ptm-field"><label>반복</label>
-                <select value={quickForm.repeat} onChange={(e) => setQuickForm({ ...quickForm, repeat: e.target.value, repeatCount: getDefaultRepeatCount(e.target.value, quickForm.date) })}>
+                <select value={quickForm.repeat} onChange={(e) => {
+                  // 횟수권이 있는 기존 고객의 "매주"는 남은 횟수 전부를 요일별로 잡는 반복 예약 창으로 연다.
+                  if (e.target.value === "weekly" && !isDelegate && !quickIsMisc && !quickIsNew && quickForm.customerId
+                    && products.some((p) => p.customerId === quickForm.customerId && p.type === "session")) {
+                    openRecurringFor(quickForm.customerId, quickForm.date, quickForm.time, Number(quickForm.duration) || 50);
+                    setShowQuickAdd(false);
+                    return;
+                  }
+                  setQuickForm({ ...quickForm, repeat: e.target.value, repeatCount: getDefaultRepeatCount(e.target.value, quickForm.date) });
+                }}>
                   <option value="none">안함</option>
                   <option value="daily">매일</option>
                   <option value="weekly">매주</option>
