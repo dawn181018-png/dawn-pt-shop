@@ -1698,9 +1698,23 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     }
   };
   // 반환값: 만든 예약 건수. 0 = 막혀서 아무것도 안 만듦(안내 표시됨), -1 = 예약은 만들었지만 세션 차감 실패(안내 표시됨).
+  // 횟수권 고객의 "매주"는 고른 순서(반복 먼저/회원 먼저)와 상관없이, 저장을 누른 시점에도 남은 횟수 전부 잡는 반복 창으로 보낸다.
+  const redirectWeekly = (customerId: string | null, productId: string | null, data: ReservationFormData): boolean => {
+    if (data.repeat !== "weekly" || isDelegate || !customerId) return false;
+    const hasSession = productId
+      ? products.find((x) => x.id === productId)?.type === "session"
+      : products.some((x) => x.customerId === customerId && x.type === "session" && !x.archivedAt);
+    if (!hasSession) return false;
+    openRecurringFor(customerId, data.date, data.time, Number(data.duration) || 50);
+    setShowQuickAdd(false);
+    setResForm((f) => ({ ...f, repeat: "none" }));
+    flash("횟수권 회원의 매주 반복은 남은 횟수 전부를 잡는 창에서 정해요", 3500);
+    return true;
+  };
   const pushReservation = async (customerId: string | null, productId: string | null, data: ReservationFormData, statusOverride?: ReservationStatus, extra: Partial<Reservation> = {}) => {
     const status = statusOverride || "scheduled";
     const repeat = data.repeat && data.repeat !== "none" ? data.repeat : "none";
+    if (status === "scheduled" && redirectWeekly(customerId, productId, data)) return -3;
     const count = repeat !== "none" ? Math.max(1, Number(data.repeatCount) || 1) : 1;
     // 횟수권 예약은 항상 "남은 횟수" 안에서만 잡는다 — 고객의 모든 횟수권 잔여 합계에서 이미 잡힌 예약(예약됨)을 뺀
     // 만큼만 더 잡을 수 있다(완료할 때 다른 이용권으로 자동 전환되므로 고객 단위 합계로 본다). 대리 화면도 같다.
@@ -1841,6 +1855,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
     if (!resForm.date || !resForm.time) { flash("날짜/시간을 입력해주세요"); return; }
     try {
       // 담당자(관리자 화면만): 고른 강사로 저장하고, 같은 강사가 같은 시간에 이미 예약돼 있으면 확인받는다.
+      if (!statusOverride && redirectWeekly(customerId, productId, resForm)) return;
       let trainerExtra: Partial<Reservation> = {};
       if (!isDelegate) {
         const key = resTrainer.pid === productId ? resTrainer.key : OWNER_KEY;
@@ -1903,6 +1918,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       }
       if (!quickForm.customerId) { flash("고객을 선택해주세요"); return; }
       if (quickAvailableProducts.length > 0 && !quickForm.productId) { flash("이용권을 선택해주세요"); return; }
+      if (!statusOverride && redirectWeekly(quickForm.customerId, emptyToNull(quickForm.productId), quickForm)) { resetQuickAddState(); return; }
       let trainerExtra: Partial<Reservation> = {};
       if (!isDelegate) {
         const fields = await resolveTrainerFields(quickForm.customerId, quickTrainer);
@@ -4926,6 +4942,12 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
                           const pid = pickActiveProductId(c.id);
                           const picked = products.find((p) => p.id === pid);
                           setQuickForm({ ...quickForm, customerId: c.id, productId: pid, duration: picked ? picked.sessionDuration || 50 : quickForm.duration });
+                          // 반복 "매주"를 먼저 골라 둔 상태에서 횟수권 회원을 고르면 바로 남은 횟수 반복 창으로
+                          if (!isDelegate && quickForm.repeat === "weekly" && picked && picked.type === "session") {
+                            openRecurringFor(c.id, quickForm.date, quickForm.time, picked.sessionDuration || Number(quickForm.duration) || 50);
+                            setShowQuickAdd(false);
+                            resetQuickAddState();
+                          }
                           setQuickSearch("");
                         }}>
                           <span>{c.name}</span><span className="ptm-cust-result-phone">{c.phone}</span>
