@@ -1530,3 +1530,10 @@ body:has(.ptm-root) { background:#EEF2FA; }
   .up-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .up-row { flex-wrap: wrap; }
 }
+
+/* 반복 예약 창: 이미 잡힌 앞으로의 예약도 옮겨서 다시 잡기 */
+.ptm-rec-sub { display:block; font-size:12px; color:var(--ink-dim); font-weight:400; margin-top:4px; line-height:1.5; }
+.ptm-rec-move { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:10px 12px; margin:0 0 12px; border:1.5px solid var(--line); border-radius:10px; background:var(--panel); color:var(--ink); font-size:13.5px; cursor:pointer; }
+.ptm-rec-move.active { border-color:var(--amber); background:rgba(10,102,220,0.05); }
+.ptm-rec-check { flex:0 0 20px; height:20px; border-radius:5px; border:1.5px solid var(--line); display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:13px; }
+.ptm-rec-move.active .ptm-rec-check { background:var(--amber); border-color:var(--amber); }

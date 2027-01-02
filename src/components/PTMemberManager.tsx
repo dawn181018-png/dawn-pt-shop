@@ -2190,7 +2190,16 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
   // 반복 예약 창의 기본 담당자: 기존 반복을 이어 잡을 때는 그 반복의 마지막 회차 담당자, 새 반복은 대표.
   const seriesLastRes = (seriesId: string) => reservations.filter((r) => r.seriesId === seriesId).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0];
   const defaultRecTrainer = recurringSheet?.seriesId && seriesLastRes(recurringSheet.seriesId) ? trainerOfRes(seriesLastRes(recurringSheet.seriesId)) : OWNER_KEY;
-  const confirmRecurring = async (rule: RecurringRule, dates: string[]): Promise<boolean> => {
+  // 그 고객의 "이미 잡힌 앞으로의 예약"(옮길 수 있는 것)과 날짜 지났는데 처리 안 한 예약 수 — 반복 창에 보여준다.
+  const bookedBreakdown = (customerId: string) => {
+    const nowKey = `${today()} ${nowTime()}`;
+    const mine = reservations.filter((r) => r.customerId === customerId && r.type !== "misc" && r.status === "scheduled" && !!r.productId);
+    return {
+      movable: mine.filter((r) => `${r.date} ${r.time}` >= nowKey && !isBusyId(r.id)).map((r) => ({ id: r.id, date: r.date, time: r.time })),
+      pastPending: mine.filter((r) => `${r.date} ${r.time}` < nowKey).length,
+    };
+  };
+  const confirmRecurring = async (rule: RecurringRule, dates: string[], moveIds: string[] = []): Promise<boolean> => {
     if (!recurringSheet) return false;
     const { customerId } = recurringSheet;
     try {
@@ -2205,14 +2214,24 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
       const key = recTrainer ?? defaultRecTrainer;
       const tf = await resolveTrainerFields(customerId, key);
       if (!tf) return false;
-      if (!(await confirmTrainerFree(dates.map((date) => ({ date, time: rule.time, duration: rule.duration })), key))) return false;
-      const rows = dates.map((date) => ({
+      if (!(await confirmTrainerFree(dates.map((date) => ({ date, time: rule.time, duration: rule.duration })), key, new Set(moveIds)))) return false;
+      // 이미 잡힌 앞으로의 예약을 옮기기로 했으면: 빠른 날짜부터 새 반복 날짜로 옮긴다(예약 줄은 그대로, 날짜·시간·반복 묶음만 바뀜).
+      const moveList = moveIds.slice(0, dates.length);
+      const moved: Reservation[] = [];
+      for (let i = 0; i < moveList.length; i += 10) {
+        const chunk = moveList.slice(i, i + 10);
+        moved.push(...await Promise.all(chunk.map((id, j) => db.updateReservation(id, {
+          date: dates[i + j], time: rule.time, duration: rule.duration, seriesId, ...tf,
+        }))));
+      }
+      if (moved.length) setReservations((prev) => prev.map((r) => moved.find((m) => m.id === r.id) || r));
+      const rows = dates.slice(moveList.length).map((date) => ({
         customerId, productId, seriesId, date, time: rule.time, duration: rule.duration, memo: "", status: "scheduled" as const, ...tf,
       }));
-      const createdRows = await db.insertReservations(rows);
+      const createdRows = rows.length ? await db.insertReservations(rows) : [];
       setReservations((prev) => [...prev, ...createdRows]);
       setRecTrainer(null);
-      flash(`반복 예약 ${createdRows.length}회 등록됨`);
+      flash(moved.length ? `반복 예약 ${moved.length + createdRows.length}회 (기존 ${moved.length}회 옮김 + 새로 ${createdRows.length}회)` : `반복 예약 ${createdRows.length}회 등록됨`, 4000);
       return true;
     } catch {
       flash("저장 실패, 다시 시도해주세요");
@@ -4893,6 +4912,7 @@ export default function PTMemberManager({ mode = "owner" }: { mode?: "owner" | "
             initialStartDate={recurringSheet.startDate}
             initialRule={recurringSheet.rule}
             intro={recurringSheet.intro}
+            {...bookedBreakdown(recurringSheet.customerId)}
             onConfirm={confirmRecurring}
             onClose={() => { setRecurringSheet(null); setRecTrainer(null); }}
             extra={isDelegate ? undefined : renderTrainerSelect(recTrainer ?? defaultRecTrainer, setRecTrainer, "모든 회차에 같은 담당자")}
